@@ -11,7 +11,7 @@ Prioridade: código simples, legível e que demonstre os conceitos exigidos pela
 | Camada | Tecnologia |
 |---|---|
 | Backend | ASP.NET Core MVC (.NET 10), C# |
-| Banco de dados | SQL Server (Express), schema em `BancoSQL/CreateDB.sql` |
+| Banco de dados | SQL Server (Express), schema via Migrations do EF Core (`src/BarberShop.Core/Migrations`) |
 | ORM | Entity Framework Core (a ser configurado) |
 | Frontend | Razor Views (`.cshtml`), Bootstrap 5, jQuery |
 | Estático | `wwwroot/` — CSS, JS, lib |
@@ -29,9 +29,9 @@ pim-3-unip/
 │   ├── wwwroot/                 # Ativos estáticos (CSS, JS, lib)
 │   ├── Program.cs               # Entry point, DI, middleware
 │   └── appsettings.json         # Configurações (conn string, etc.)
-├── BancoSQL/
-│   ├── CreateDB.sql             # DDL completo — fonte de verdade do schema
-│   └── popular_banco.py         # Script Python para seed de dados de teste
+├── db/
+│   └── seeds/
+│       └── popular_banco.py     # Script Python para seed de dados de teste
 └── .github/
     └── copilot-instructions.md  # Este arquivo
 ```
@@ -111,7 +111,7 @@ public IActionResult Create(Agendamento model)
 ## Banco de dados
 
 - SGBD: SQL Server (Express), banco `BarbeariaJLMGG`
-- Schema completo em `BancoSQL/CreateDB.sql` — consultar antes de qualquer migração EF
+- Schema completo nas Migrations do EF Core (`src/BarberShop.Core/Migrations`) — consultar antes de criar uma nova migração
 - Abordagem: **Database-First** (banco já existe) com modelos manuais; EF Core para queries
 - `Preco` em `Servico` e `ValorTotal` em `Agendamento` são `decimal?` — `NULL` no banco significa "A consultar"
 - Status de agendamento: `"Confirmado"`, `"Cancelado"`, `"Concluido"`

@@ -44,12 +44,14 @@ barbearia-jlmgg/
 │   ├── BarberShop.Core/   # Models, AppDbContext, Migrations
 │   ├── BarberShop.Web/    # MVC/Razor (site)
 │   └── BarberShop.Api/    # API REST
-├── db/sql/                # procedures e triggers (aplicados via migration)
+├── db/
+│   ├── sql/               # procedures e triggers (aplicados via migration)
+│   └── seeds/             # popular_banco.py
 ├── docker-compose.yml
 └── .devcontainer/
 ```
 
-O schema do banco é definido pelas **migrations do EF Core** (`src/BarberShop.Core/Migrations`), não mais pelo `BancoSQL/CreateDB.sql`. A `BarberShop.Api` aplica as migrations automaticamente ao subir em ambiente de Development.
+O schema do banco é definido pelas **migrations do EF Core** (`src/BarberShop.Core/Migrations`). A `BarberShop.Api` aplica as migrations automaticamente ao subir em ambiente de Development. Dados de exemplo: `db/seeds/popular_banco.py`.
 
 ## Como rodar o projeto
 

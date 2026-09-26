@@ -18,7 +18,7 @@ Contexto pra continuar no Claude Code. Leo prefere respostas em PT-BR, diretas, 
   - Models: Agendamento, Barbeiro, CategoriaServico, Servico, Usuario
   - `Data/AppDbContext.cs`, `Utils/AppLogger.cs`
   - Solutions: `BarberShop/BarberShop.slnx` e `Backup/pim-3-unip.slnx`
-- `BancoSQL/`: `CreateDB.sql` (5 tabelas, 0 procedures, 0 triggers, 0 índices), `popular_banco.py`, `BarbeariaJLMGG.bak`
+- `db/seeds/popular_banco.py`: script de seed de dados de teste. `BancoSQL/` (CreateDB.sql e o backup `.bak`) foi removido — schema agora só existe via migrations.
 - Connection string atual: `Server=.\SQLEXPRESS;Database=BarbeariaJLMGG;Trusted_Connection=True;TrustServerCertificate=True;`
 - Ainda não existe: migrations, API REST, JWT, mobile, Dockerfile, CI.
 - Problemas de segurança (issue #9):
@@ -34,7 +34,9 @@ barbearia-jlmgg/
 │   ├── BarberShop.Web/    # MVC/Razor atual (referencia Core)
 │   └── BarberShop.Api/    # API REST + JWT (referencia Core)
 ├── mobile/                # app mobile, fora do devcontainer
-├── db/sql/                # procedures e triggers (.sql), aplicados via migration
+├── db/
+│   ├── sql/               # procedures e triggers (.sql), aplicados via migration
+│   └── seeds/             # popular_banco.py
 ├── docker-compose.yml
 ├── .env.example
 └── .devcontainer/devcontainer.json
@@ -42,7 +44,7 @@ barbearia-jlmgg/
 Não criar projetos extras (Domain/Repository/Application). Três projetos bastam.
 
 ## Decisões técnicas
-- **Migrations passam a definir o schema.** O `CreateDB.sql` deixa de criar tabelas. A migration `Inicial` sai das entidades atuais e deve ser comparada com o `CreateDB.sql`. Os dados são fake, então pode recriar o banco do zero.
+- **Migrations passam a definir o schema.** `BancoSQL/CreateDB.sql` foi removido. A migration `Inicial` (feita) saiu das entidades atuais e bate com as 5 tabelas que o `CreateDB.sql` tinha. Os dados são fake, então pode recriar o banco do zero.
   - Comando: `dotnet ef migrations add <Nome> -p src/BarberShop.Core -s src/BarberShop.Api`
   - A Api aplica `Database.Migrate()` ao subir, só em Development e só nela (se a Web também aplicar, as duas podem entrar em conflito).
   - Procedures e triggers entram por migration com `migrationBuilder.Sql(...)`, com `DROP ... IF EXISTS` no `Down`.
