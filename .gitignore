@@ -91,6 +91,7 @@ wwwroot/lib/
 UpgradeLog*.htm
 Backup*/
 UpgradeLog*.XML
+HANDOFF.md
 
 # Database files
 *.mdf
