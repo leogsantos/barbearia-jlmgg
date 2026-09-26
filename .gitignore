@@ -81,6 +81,7 @@ appsettings.*.json
 *.pfx
 *.p12
 connectionstrings.config
+.env
 
 # wwwroot/lib (gerenciado por LibMan/npm)
 wwwroot/lib/

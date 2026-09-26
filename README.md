@@ -35,91 +35,46 @@ Banco de dados: Leo, Gabriel
 
 ---
 
-## Configurando o Banco de Dados (faça isso antes de rodar o projeto)
+## Estrutura do projeto
 
-> Siga esses passos **uma única vez** na sua máquina. Depois disso o projeto conecta sozinho.
-
-### Passo 1 — Instale o SQL Server Express
-
-Se ainda não tiver, baixe e instale gratuitamente:
-- https://www.microsoft.com/pt-br/sql-server/sql-server-downloads (escolha a versão **Express**)
-
-Instale também o **SQL Server Management Studio (SSMS)** para gerenciar o banco:
-- https://aka.ms/ssmsfullsetup
-
-### Passo 2 — Crie o banco de dados
-
-1. Abra o **SSMS** e conecte no servidor `.\SQLEXPRESS`
-  
-   <img width="503" height="598" alt="image" src="https://github.com/user-attachments/assets/1018f8b6-abfd-49b4-bd52-836cf95b7340" />
-
-
-4. Clique em **New Query** (botão no canto superior esquerdo)
-5. Abra o arquivo `BancoSQL/CreateDB.sql` deste repositório (pode arrastar pra dentro do SSMS)
-6. Clique em **Execute** (ou aperte `F5`)
-7. O banco `BarbeariaJLMGG` será criado automaticamente com todas as tabelas e dados de exemplo
-
-### Passo 3 — Verifique a connection string
-
-O arquivo `appsettings.json` já vem configurado para SQL Server Express:
-
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=.\\SQLEXPRESS;Database=BarbeariaJLMGG;Trusted_Connection=True;TrustServerCertificate=True;"
-}
+```
+barbearia-jlmgg/
+├── barbearia-jlmgg.slnx
+├── src/
+│   ├── BarberShop.Core/   # Models, AppDbContext, Migrations
+│   ├── BarberShop.Web/    # MVC/Razor (site)
+│   └── BarberShop.Api/    # API REST
+├── db/sql/                # procedures e triggers (aplicados via migration)
+├── docker-compose.yml
+└── .devcontainer/
 ```
 
-**Se der erro de conexão**, siga o diagnóstico abaixo para descobrir a instância correta na sua máquina.
+O schema do banco é definido pelas **migrations do EF Core** (`src/BarberShop.Core/Migrations`), não mais pelo `BancoSQL/CreateDB.sql`. A `BarberShop.Api` aplica as migrations automaticamente ao subir em ambiente de Development.
 
-#### Diagnosticando a instância SQL correta
+## Como rodar o projeto
 
-**1. Liste os serviços SQL rodando na sua máquina (PowerShell):**
+Copie `.env.example` para `.env` antes de qualquer um dos dois fluxos abaixo.
 
-```powershell
-Get-Service -Name '*sql*' | Select-Object Name, DisplayName, Status
-```
+### Opção 1 — VS Code + Dev Container (recomendado)
 
-Procure serviços com `Status = Running` e nome no formato `MSSQL$NOMEDAINSTANCIA`. Exemplos comuns:
-- `MSSQL$SQLEXPRESS` → instância `.\SQLEXPRESS`
-- `MSSQL$SQLEXPRESS01` → instância `.\SQLEXPRESS01`
-- `MSSQLSERVER` → instância padrão, usar só `.` ou `localhost`
+1. Abra a pasta no VS Code com a extensão **Dev Containers** instalada.
+2. "Reopen in Container" — isso sobe `db` (SQL Server), `mail` (Mailpit) e o container de desenvolvimento.
+3. No terminal do container: `dotnet run --project src/BarberShop.Api` e `dotnet run --project src/BarberShop.Web`.
 
-**2. Teste qual instância tem o banco `BarbeariaJLMGG`:**
+### Opção 2 — Visual Studio (sem devcontainer)
 
-```powershell
-sqlcmd -S ".\SQLEXPRESS"   -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-sqlcmd -S ".\SQLEXPRESS01" -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-sqlcmd -S "."              -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-```
+1. Suba só a infraestrutura: `docker compose up db mail`
+2. Abra `barbearia-jlmgg.slnx` no Visual Studio e rode `BarberShop.Api` e `BarberShop.Web` normalmente (conectam em `localhost,1433`).
 
-A que retornar `BarbeariaJLMGG` na coluna `name` é a instância correta.
+### E-mails de teste
 
-**3. Ajuste o `appsettings.json` com a instância encontrada:**
-
-| Instância encontrada | `Server=` no appsettings.json |
-|---|---|
-| `MSSQL$SQLEXPRESS` | `Server=.\\SQLEXPRESS` |
-| `MSSQL$SQLEXPRESS01` | `Server=.\\SQLEXPRESS01` |
-| `MSSQLSERVER` (padrão) | `Server=.` |
-| LocalDB | `Server=(localdb)\\MSSQLLocalDB` |
-
-**4. Verifique se a tabela `Usuario` existe e tem dados:**
-
-```powershell
-sqlcmd -S ".\SQLEXPRESS" -d "BarbeariaJLMGG" -Q "SELECT TOP 3 Nome, Email FROM Usuario"
-```
-
-Se retornar linhas, o banco está pronto. Se der erro de tabela não encontrada, execute o script `BancoSQL/CreateDB.sql` novamente (Passo 2).
-
-#### Testando o login
-
-Com o banco configurado, use qualquer e-mail e senha da tabela `Usuario` para logar. Os dados de exemplo gerados pelo script têm todos a senha `senha123hash`.
+O Mailpit expõe a interface web em http://localhost:8025 — é onde caem os e-mails do fluxo de "esqueci minha senha".
 
 ---
 
 ## Logger
 
-A classe `AppLogger` (`BarberShop/Utils/AppLogger.cs`) centraliza os logs do projeto.
+A classe `AppLogger` (`src/BarberShop.Core/Utils/AppLogger.cs`) centraliza os logs do projeto.
 Os arquivos são gerados automaticamente em `logs/app-YYYY-MM-DD.log` (rotação diária).
 A pasta `logs/` é ignorada pelo git.
 

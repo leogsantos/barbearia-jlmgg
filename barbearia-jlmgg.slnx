@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/BarberShop.Core/BarberShop.Core.csproj" />
+  <Project Path="src/BarberShop.Web/BarberShop.Web.csproj" />
+  <Project Path="src/BarberShop.Api/BarberShop.Api.csproj" />
+</Solution>
