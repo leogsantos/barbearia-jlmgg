@@ -113,3 +113,6 @@ project.assets.json
 project.nuget.cache
 *.GeneratedMSBuildEditorConfig.editorconfig
 rpswa.dswa.cache.json
+
+# bin/obj do devcontainer
+.container/

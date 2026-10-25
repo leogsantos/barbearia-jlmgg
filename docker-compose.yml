@@ -26,6 +26,8 @@ services:
     image: mcr.microsoft.com/devcontainers/dotnet:10.0
     volumes:
       - .:/workspace:cached
+      - flutter-sdk:/home/vscode/flutter
+      - pub-cache:/home/vscode/.pub-cache
     working_dir: /workspace
     environment:
       ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
@@ -38,3 +40,5 @@ services:
 
 volumes:
   db-data:
+  flutter-sdk:
+  pub-cache:
