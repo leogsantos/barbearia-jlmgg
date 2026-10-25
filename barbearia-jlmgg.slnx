@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
-    <File Path="HANDOFF.md" />
+    <File Path="docs/api.md" />
     <File Path=".gitignore" />
     <File Path=".env.example" />
     <File Path="docker-compose.yml" />

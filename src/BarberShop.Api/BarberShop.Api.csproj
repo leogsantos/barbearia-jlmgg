@@ -5,6 +5,7 @@
     <RootNamespace>BarberShop.Api</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>barbearia-jlmgg</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

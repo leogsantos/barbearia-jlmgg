@@ -1,125 +1,82 @@
-# Copilot Instructions — Barbearia JLMGG (PIM III UNIP)
+# Copilot Instructions — Barbearia JLMGG (PIM IV UNIP)
 
 ## Visão geral
 
-Sistema web acadêmico para uma barbearia fictícia. Roda apenas em **localhost**.
-Não há requisitos de escalabilidade, microserviços ou infraestrutura de produção.
-Prioridade: código simples, legível e que demonstre os conceitos exigidos pela disciplina.
+Sistema acadêmico para uma barbearia fictícia: site (Razor), API REST e app mobile (Flutter) sobre o mesmo banco.
+Roda em **localhost** e em Docker; não há publicação real (a nuvem é só planejamento no texto).
+Prioridade: código simples, legível e que demonstre os conceitos exigidos pelas disciplinas.
 
 ## Stack
 
 | Camada | Tecnologia |
 |---|---|
-| Backend | ASP.NET Core MVC (.NET 10), C# |
-| Banco de dados | SQL Server (Express), schema via Migrations do EF Core (`src/BarberShop.Core/Migrations`) |
-| ORM | Entity Framework Core (a ser configurado) |
-| Frontend | Razor Views (`.cshtml`), Bootstrap 5, jQuery |
-| Estático | `wwwroot/` — CSS, JS, lib |
+| Site | ASP.NET Core MVC (.NET 10), Razor Views, Bootstrap 5, jQuery, autenticação por cookie |
+| API | ASP.NET Core Web API (.NET 10), JWT, Swagger |
+| Mobile | Flutter (`mobile/`), consome a API |
+| Banco | SQL Server em Docker, schema via Migrations do EF Core |
+| ORM | Entity Framework Core |
+| Infra | Docker Compose (`db`, `mail`), GitHub Actions, Mailpit para e-mails de teste |
 
 ## Estrutura do projeto
 
 ```
-pim-3-unip/
-├── BarberShop/                  # Projeto ASP.NET Core MVC
-│   ├── Controllers/             # Controllers MVC
-│   ├── Models/                  # Entidades que espelham as tabelas do banco
-│   ├── Utils/                   # Utilitários transversais (AppLogger, etc.)
-│   ├── Views/                   # Razor Views por controller
-│   │   └── Shared/              # _Layout.cshtml, Error.cshtml
-│   ├── wwwroot/                 # Ativos estáticos (CSS, JS, lib)
-│   ├── Program.cs               # Entry point, DI, middleware
-│   └── appsettings.json         # Configurações (conn string, etc.)
-├── db/
-│   └── seeds/
-│       └── popular_banco.py     # Script Python para seed de dados de teste
-└── .github/
-    └── copilot-instructions.md  # Este arquivo
+barbearia-jlmgg/
+├── barbearia-jlmgg.slnx
+├── src/
+│   ├── BarberShop.Core/   # Models, AppDbContext, Migrations, serviços (regras de negócio)
+│   ├── BarberShop.Web/    # MVC/Razor
+│   └── BarberShop.Api/    # API REST
+├── mobile/                # app Flutter
+├── docs/api.md            # contrato da API (o Swagger vira a referência depois)
+├── db/seeds/
+├── docker-compose.yml
+└── .devcontainer/
 ```
+
+Web e Api referenciam o Core. Regras de negócio ficam em serviços do Core, não nos controllers.
 
 ## Modelos de domínio
 
-Todos em `BarberShop/Models/`, namespace `BarberShop.Models`.
-São POCOs com `System.ComponentModel.DataAnnotations`. Espelham exatamente as tabelas do banco.
+Em `src/BarberShop.Core/Models/`, namespace `BarberShop.Models`. POCOs com DataAnnotations.
 
-| Classe | Tabela | Observações |
-|---|---|---|
-| `Usuario` | `Usuario` | `TipoUsuario`: `"Cliente"` ou `"Admin"` |
-| `Barbeiro` | `Barbeiro` | `Telefone` e `Email` são nullable |
-| `CategoriaServico` | `CategoriaServico` | Tem `ICollection<Servico> Servicos` |
-| `Servico` | `Servico` | `Preco` nullable = "A consultar" |
-| `Agendamento` | `Agendamento` | FK para `Usuario`, `Barbeiro`, `Servico` |
+| Classe | Observações |
+|---|---|
+| `Usuario` | `TipoUsuario`: `"Cliente"` ou `"Admin"` |
+| `Barbeiro` | `Telefone` e `Email` nullable |
+| `CategoriaServico` | Tem `ICollection<Servico> Servicos` |
+| `Servico` | `Preco` nullable = "A consultar" |
+| `Agendamento` | FK para `Usuario`, `Barbeiro`, `Servico`; status `Confirmado`, `Cancelado`, `Concluido` |
 
 ## Logger
 
-`AppLogger` em `BarberShop/Utils/AppLogger.cs`, namespace `BarberShop.Utils`.
-Classe estática, thread-safe. Gera `logs/app-YYYY-MM-DD.log` (rotação diária).
-A pasta `logs/` está no `.gitignore`.
+`AppLogger` em `src/BarberShop.Core/Utils/AppLogger.cs` (`BarberShop.Utils`). Estática, thread-safe, gera `logs/app-YYYY-MM-DD.log`.
+Use em todo `catch` de operação com banco, I/O ou lógica crítica. Nunca `Console.WriteLine`. **Nunca logue senha, token ou connection string.**
 
-```csharp
-using BarberShop.Utils;
+## Requisitos acadêmicos
 
-AppLogger.Info("mensagem informativa");
-AppLogger.Warning("algo suspeito aconteceu");
-AppLogger.Error("mensagem de erro");
-AppLogger.Error("falha na operação", ex); // inclui stack trace
-```
+- `try-catch-finally` em operações com banco e I/O
+- Comentários só onde o "porquê" não é óbvio
+- Encapsulamento, herança e polimorfismo visíveis no código
+- Controllers finos; regras no Core
+- Senhas com hash (`PasswordHasher<Usuario>`), nunca em texto puro
 
-**Regra:** use `AppLogger` em todo bloco `catch` de operações com banco, I/O ou lógica crítica.
-Nunca use `Console.WriteLine` para logging — use `AppLogger`.
+## Convenções
 
-## Requisitos acadêmicos obrigatórios
+- PascalCase para classes, métodos, propriedades, tabelas e colunas; camelCase para locais e parâmetros
+- Prefixo `I` em interfaces; sufixos `Controller`, `Service`, `ViewModel`, `Dto`
+- Nomes de domínio em português; infraestrutura e comentários em inglês
+- Sem lógica de negócio em views
+- API devolve DTOs, nunca entidades do banco
 
-- **`try-catch-finally`** em operações com banco de dados e I/O. O `finally` deve estar presente.
-- **Comentários estratégicos**: apenas onde o "porquê" não é óbvio. Sem comentários que repetem o que o código já diz.
-- **Encapsulamento, herança e polimorfismo** devem aparecer no código (requisito POO).
-- **Separação de responsabilidades**: controllers finos, lógica nos services/repositories.
+## Banco e configuração
 
-Exemplo de padrão esperado:
-
-```csharp
-public IActionResult Create(Agendamento model)
-{
-    try
-    {
-        // ... salvar no banco
-        AppLogger.Info($"Agendamento criado para {model.NomeCliente}.");
-        return RedirectToAction("Index");
-    }
-    catch (Exception ex)
-    {
-        AppLogger.Error("Erro ao criar agendamento.", ex);
-        ModelState.AddModelError("", "Erro ao salvar. Tente novamente.");
-        return View(model);
-    }
-    finally
-    {
-        // liberar recursos se necessário
-    }
-}
-```
-
-## Convenções de código
-
-- **PascalCase** para classes, métodos, propriedades e nomes de tabela/coluna
-- **camelCase** para variáveis locais e parâmetros
-- Prefixo `I` para interfaces (`IAgendamentoRepository`)
-- Sufixos: `Controller`, `Repository`, `Service`, `ViewModel`
-- Português para nomes de domínio (`Agendamento`, `Barbeiro`); inglês para infraestrutura e comentários no código
-- Sem `Console.WriteLine` no código de produção
-- Sem lógica de negócio em views (`.cshtml`)
-
-## Banco de dados
-
-- SGBD: SQL Server (Express), banco `BarbeariaJLMGG`
-- Schema completo nas Migrations do EF Core (`src/BarberShop.Core/Migrations`) — consultar antes de criar uma nova migração
-- Abordagem: **Database-First** (banco já existe) com modelos manuais; EF Core para queries
-- `Preco` em `Servico` e `ValorTotal` em `Agendamento` são `decimal?` — `NULL` no banco significa "A consultar"
-- Status de agendamento: `"Confirmado"`, `"Cancelado"`, `"Concluido"`
+- SQL Server (`localhost,1433`), banco `BarbeariaJLMGG`; schema só por migrations (`src/BarberShop.Core/Migrations`)
+- `decimal?` em `Preco`/`ValorTotal`: `NULL` = "A consultar"
+- Segredos fora do Git: `.env` (Docker) e user-secrets (connection string e chave do JWT). Variáveis novas entram no `.env.example`
 
 ## O que não fazer
 
-- Não adicionar camadas de abstração desnecessárias (ex: generic repository, mediator, CQRS)
-- Não usar Docker, Redis, filas ou qualquer infra além de SQL Server local
-- Não criar APIs REST separadas — tudo é MVC com Razor
-- Não implementar autenticação JWT — usar ASP.NET Identity (cookies) quando chegar nessa fase
-- Não commitar a pasta `logs/`, arquivos `appsettings.Development.json` ou `*.bak`
+- Abstrações desnecessárias (generic repository, mediator, CQRS)
+- Segredos ou senhas no código, em `appsettings.json` ou em logs
+- Commitar `logs/`, `.env`, `appsettings.Development.json` ou `*.bak`
+- Mexer na API sem atualizar `docs/api.md` (ou o Swagger, quando ele for a referência)
