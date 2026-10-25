@@ -1,125 +1,58 @@
-# pim-3-unip
+# barbearia-jlmgg
 
-### Stack Tecnologica - SQL Server (Express)
+PIM IV (UNIP): sistema de agendamento para uma barbearia, com site, API REST e app mobile.
 
-# O que esse projeto faz?
-- Cadastro de clientes - Tela de login e cadastro
-- Agendamento de cortes de cabelo, tratamentos quimicos, etc
-- Visualização dos proprios agendamentos
+**Stack:** SQL Server · ASP.NET Core MVC/Razor (.NET 10) · API REST em C# · Flutter. O andamento do trabalho está nas issues e no quadro do GitHub Projects.
 
-## Separação de pastas e responsabilidades
-UI e UX: João -> criação de telas, design, etc.
-- [ ] Tela de login
-- [ ] Tela de cadastro
-- [ ] Tela de erro de login
-- [ ] Tela de esqueci minha senha
-- [ ] Readequar para visualização WEB
-- [ ] Possibilidade de Cancelar e excluir agendamentos
-- [ ] Adequar Libras em algum local do site (acessibilidade) -> https://vlibras.gov.br/doc/widget/installation/webpageintegration.html?_ga=2.205222480.1595640842.1682445746-816840059.1655413110
+## Estrutura do projeto
 
-Frontend: Guilherme (pasta *wwwroot* e *Views*)
-- [ ] Construção das páginas cshtml de acordo com o que vier do UI/UX
-- [ ] Home page
-- [ ] Modularização de arquivos (js, css, etc)
-- [ ] Responsividade - focar apenas no desenvolvimento pra tela de PC
-
-Backend: Marcos
-- [ ] CRUD de agendamentos
-- [ ] CRUD cadastro e logins (recuperar senha e etc)
-- [ ] Utilizar Razor
-
-Banco de dados: Leo, Gabriel
-- [ ] Criar banco de dados
-- [ ] Documentar banco
-- [ ] Criar pasta "Data" para dar acesso as classes
-
----
-
-## Configurando o Banco de Dados (faça isso antes de rodar o projeto)
-
-> Siga esses passos **uma única vez** na sua máquina. Depois disso o projeto conecta sozinho.
-
-### Passo 1 — Instale o SQL Server Express
-
-Se ainda não tiver, baixe e instale gratuitamente:
-- https://www.microsoft.com/pt-br/sql-server/sql-server-downloads (escolha a versão **Express**)
-
-Instale também o **SQL Server Management Studio (SSMS)** para gerenciar o banco:
-- https://aka.ms/ssmsfullsetup
-
-### Passo 2 — Crie o banco de dados
-
-1. Abra o **SSMS** e conecte no servidor `.\SQLEXPRESS`
-  
-   <img width="503" height="598" alt="image" src="https://github.com/user-attachments/assets/1018f8b6-abfd-49b4-bd52-836cf95b7340" />
-
-
-4. Clique em **New Query** (botão no canto superior esquerdo)
-5. Abra o arquivo `BancoSQL/CreateDB.sql` deste repositório (pode arrastar pra dentro do SSMS)
-6. Clique em **Execute** (ou aperte `F5`)
-7. O banco `BarbeariaJLMGG` será criado automaticamente com todas as tabelas e dados de exemplo
-
-### Passo 3 — Verifique a connection string
-
-O arquivo `appsettings.json` já vem configurado para SQL Server Express:
-
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=.\\SQLEXPRESS;Database=BarbeariaJLMGG;Trusted_Connection=True;TrustServerCertificate=True;"
-}
+```
+barbearia-jlmgg/
+├── barbearia-jlmgg.slnx
+├── src/
+│   ├── BarberShop.Core/   # Models, AppDbContext, Migrations
+│   ├── BarberShop.Web/    # MVC/Razor (site)
+│   └── BarberShop.Api/    # API REST
+├── mobile/                # app Flutter (quando criado)
+├── docs/                  # contrato da API (api.md)
+├── db/
+│   └── seeds/             # popular_banco.py (a ser substituído pelo seed em C#, #25)
+├── docker-compose.yml
+└── .devcontainer/
 ```
 
-**Se der erro de conexão**, siga o diagnóstico abaixo para descobrir a instância correta na sua máquina.
+O schema do banco é definido pelas **migrations do EF Core** (`src/BarberShop.Core/Migrations`). A `BarberShop.Api` aplica as migrations automaticamente ao subir em ambiente de Development. Dados de exemplo: `db/seeds/popular_banco.py`.
 
-#### Diagnosticando a instância SQL correta
+## Como rodar o projeto
 
-**1. Liste os serviços SQL rodando na sua máquina (PowerShell):**
+Copie `.env.example` para `.env` antes de qualquer um dos dois fluxos abaixo.
 
-```powershell
-Get-Service -Name '*sql*' | Select-Object Name, DisplayName, Status
-```
+### Opção 1 — VS Code + Dev Container (recomendado)
 
-Procure serviços com `Status = Running` e nome no formato `MSSQL$NOMEDAINSTANCIA`. Exemplos comuns:
-- `MSSQL$SQLEXPRESS` → instância `.\SQLEXPRESS`
-- `MSSQL$SQLEXPRESS01` → instância `.\SQLEXPRESS01`
-- `MSSQLSERVER` → instância padrão, usar só `.` ou `localhost`
+1. Abra a pasta no VS Code com a extensão **Dev Containers** instalada.
+2. "Reopen in Container" — isso sobe `db` (SQL Server), `mail` (Mailpit) e o container de desenvolvimento.
+3. No terminal do container: `dotnet run --project src/BarberShop.Api` e `dotnet run --project src/BarberShop.Web`.
 
-**2. Teste qual instância tem o banco `BarbeariaJLMGG`:**
+### Opção 2 — Visual Studio (sem devcontainer)
 
-```powershell
-sqlcmd -S ".\SQLEXPRESS"   -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-sqlcmd -S ".\SQLEXPRESS01" -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-sqlcmd -S "."              -Q "SELECT name FROM sys.databases WHERE name = 'BarbeariaJLMGG'"
-```
+1. Suba só a infraestrutura: `docker compose up db mail`
+2. Guarde a connection string (com a senha do `.env`) nos user-secrets, uma vez só. O valor de `Password` é o `MSSQL_SA_PASSWORD` do seu `.env`:
+   ```bash
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost,1433;Database=BarbeariaJLMGG;User Id=sa;Password=SUA_SENHA;TrustServerCertificate=True;" --project src/BarberShop.Api
+   ```
+   Se a porta 1433 já estiver ocupada na sua máquina (ex: SQL Server instalado no Windows), mude `DB_PORT` no `.env` (ex: `14330`), rode `docker compose up -d db` de novo e use essa porta no `Server=` (e `127.0.0.1` no lugar de `localhost` se der timeout).
+   Os dois projetos compartilham o mesmo `UserSecretsId`, então um comando vale para ambos. A senha nunca vai para o repositório.
+3. Abra `barbearia-jlmgg.slnx` no Visual Studio e rode `BarberShop.Api` (a primeira execução cria as tabelas via migrations) e `BarberShop.Web`.
 
-A que retornar `BarbeariaJLMGG` na coluna `name` é a instância correta.
+### E-mails de teste
 
-**3. Ajuste o `appsettings.json` com a instância encontrada:**
-
-| Instância encontrada | `Server=` no appsettings.json |
-|---|---|
-| `MSSQL$SQLEXPRESS` | `Server=.\\SQLEXPRESS` |
-| `MSSQL$SQLEXPRESS01` | `Server=.\\SQLEXPRESS01` |
-| `MSSQLSERVER` (padrão) | `Server=.` |
-| LocalDB | `Server=(localdb)\\MSSQLLocalDB` |
-
-**4. Verifique se a tabela `Usuario` existe e tem dados:**
-
-```powershell
-sqlcmd -S ".\SQLEXPRESS" -d "BarbeariaJLMGG" -Q "SELECT TOP 3 Nome, Email FROM Usuario"
-```
-
-Se retornar linhas, o banco está pronto. Se der erro de tabela não encontrada, execute o script `BancoSQL/CreateDB.sql` novamente (Passo 2).
-
-#### Testando o login
-
-Com o banco configurado, use qualquer e-mail e senha da tabela `Usuario` para logar. Os dados de exemplo gerados pelo script têm todos a senha `senha123hash`.
+O Mailpit expõe a interface web em http://localhost:8025 — é onde caem os e-mails do fluxo de "esqueci minha senha".
 
 ---
 
 ## Logger
 
-A classe `AppLogger` (`BarberShop/Utils/AppLogger.cs`) centraliza os logs do projeto.
+A classe `AppLogger` (`src/BarberShop.Core/Utils/AppLogger.cs`) centraliza os logs do projeto.
 Os arquivos são gerados automaticamente em `logs/app-YYYY-MM-DD.log` (rotação diária).
 A pasta `logs/` é ignorada pelo git.
 

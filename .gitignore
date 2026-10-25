@@ -81,6 +81,7 @@ appsettings.*.json
 *.pfx
 *.p12
 connectionstrings.config
+.env
 
 # wwwroot/lib (gerenciado por LibMan/npm)
 wwwroot/lib/
@@ -90,6 +91,7 @@ wwwroot/lib/
 UpgradeLog*.htm
 Backup*/
 UpgradeLog*.XML
+HANDOFF.md
 
 # Database files
 *.mdf

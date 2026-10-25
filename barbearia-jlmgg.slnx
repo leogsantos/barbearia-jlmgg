@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="README.md" />
+    <File Path="docs/api.md" />
+    <File Path=".gitignore" />
+    <File Path=".env.example" />
+    <File Path="docker-compose.yml" />
+  </Folder>
+  <Project Path="src/BarberShop.Core/BarberShop.Core.csproj" />
+  <Project Path="src/BarberShop.Web/BarberShop.Web.csproj" />
+  <Project Path="src/BarberShop.Api/BarberShop.Api.csproj" />
+</Solution>
