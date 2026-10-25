@@ -31,7 +31,11 @@ Copie `.env.example` para `.env` antes de qualquer um dos dois fluxos abaixo.
 
 1. Abra a pasta no VS Code com a extensão **Dev Containers** instalada.
 2. "Reopen in Container" — isso sobe `db` (SQL Server), `mail` (Mailpit) e o container de desenvolvimento.
-3. No terminal do container: `dotnet run --project src/BarberShop.Api` e `dotnet run --project src/BarberShop.Web`.
+3. No terminal do container: `dotnet run --project src/BarberShop.Api` e `dotnet run --project src/BarberShop.Web`. A connection string já vem do container (não precisa de user-secrets).
+
+O container traz .NET 10, `dotnet-ef`, GitHub CLI e Flutter (versão fixa em `.devcontainer/post-create.sh`). Faltou alguma ferramenta? Adicione no `devcontainer.json` ou no `post-create.sh` e faça commit, para todo mundo ter o mesmo ambiente. O build do container usa `.container/` (veja `Directory.Build.props`), então não briga com o Visual Studio.
+
+**Flutter no container:** `flutter analyze`, `flutter test` e `flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0` funcionam. O emulador Android não roda dentro de container: para testar no emulador ou no celular, abra a pasta `mobile/` no Android Studio do seu PC.
 
 ### Opção 2 — Visual Studio (sem devcontainer)
 
