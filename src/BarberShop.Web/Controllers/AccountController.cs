@@ -1,5 +1,6 @@
+using BarberShop.Authentication;
 using BarberShop.Data;
-using BarberShop.Models;
+using BarberShop.Services;
 using BarberShop.Utils;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -9,238 +10,184 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
 
-namespace BarberShop.Controllers
+namespace BarberShop.Controllers;
+
+// A sessão é por cookie no MVC. Só as ações de entrada, cadastro e recuperação
+// liberam acesso anônimo; consultar dados da sessão exige autenticação válida.
+[Authorize]
+public class AccountController(AppDbContext db, IAuthService authService) : Controller
 {
-    [AllowAnonymous]
-    public class AccountController : Controller
+    private const string MensagemRecuperacao = "Se houver uma conta ativa para este e-mail, enviaremos as instruções de recuperação.";
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult Login()
     {
-        private readonly AppDbContext _db;
+        // Depois de autenticar, voltar ao formulário deve abrir a agenda, em vez
+        // de sugerir que o login falhou. A raiz agora pertence à Home.
+        // O middleware já conferiu o cookie e o estado atual da conta antes daqui.
+        return User.Identity?.IsAuthenticated == true
+            ? RedirectToAction("Index", "Home")
+            : View();
+    }
 
-        public AccountController(AppDbContext db)
+    [AllowAnonymous, HttpGet]
+    public IActionResult Registro() => View();
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult EsqueceuSenha() => View();
+
+    [AllowAnonymous, HttpPost]
+    public async Task<IActionResult> Autenticar(string usuario, string senha, CancellationToken ct)
+    {
+        try
         {
-            _db = db;
-        }
-
-        [HttpGet]
-        public IActionResult Login()
-        {
-            return View();
-        }
-
-        [HttpGet]
-        public IActionResult Registro()
-        {
-            return View();
-        }
-
-        [HttpGet]
-        public IActionResult EsqueceuSenha()
-        {
-            return View();
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> Autenticar(string usuario, string senha)
-        {
-            AppLogger.Info($"Tentativa de login: {usuario}");
-
-            try
+            var user = await authService.AutenticarAsync(usuario, senha, ct);
+            if (user is null)
             {
-                if (string.IsNullOrWhiteSpace(usuario))
-                    throw new Exception("E-mail não informado.");
+                ViewBag.Erro = "E-mail ou senha incorretos.";
+                return View("Login");
+            }
 
-                if (string.IsNullOrWhiteSpace(senha))
-                    throw new Exception("Senha não informada.");
-
-                var user = await _db.Usuarios
-                    .FirstOrDefaultAsync(u =>
-                        u.Email == usuario &&
-                        u.Senha == senha &&
-                        u.Ativo);
-
-                if (user == null)
-                {
-                    AppLogger.Warning($"Login falhou: {usuario}");
-                    ViewBag.Erro = "E-mail ou senha incorretos.";
-                    return View("Login");
-                }
-
-                var claims = new List<Claim>
-        {
+            // O identificador e o papel são obtidos da conta autenticada. O marcador
+            // acompanha a credencial atual para que uma recuperação invalide cookies
+            // antigos na validação de sessão, sem colocar o hash da senha no navegador.
+            var claims = new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.UsuarioId.ToString()),
                 new Claim(ClaimTypes.Name, user.Nome),
                 new Claim(ClaimTypes.Email, user.Email),
                 new Claim(ClaimTypes.Role, user.TipoUsuario),
                 new Claim("UsuarioId", user.UsuarioId.ToString()),
-                new Claim("Telefone", user.Telefone ?? "")
-        };
-
-                var identity = new ClaimsIdentity(
-                    claims,
-                    CookieAuthenticationDefaults.AuthenticationScheme);
-
-                var principal = new ClaimsPrincipal(identity);
-
-                await HttpContext.SignInAsync(
-                    CookieAuthenticationDefaults.AuthenticationScheme,
-                    principal);
-
-                AppLogger.Info($"Login realizado com sucesso: {usuario}");
-
-                return RedirectToAction("Index", "Home");
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error($"Erro durante login: {usuario}", ex);
-
-                ViewBag.Erro = "Erro interno ao realizar login.";
-                return View("Login");
-            }
-            finally
-            {
-                AppLogger.Info($"Fim do processamento de login: {usuario}");
-            }
+                new Claim(CredencialVersao.ClaimType, CredencialVersao.Gerar(user))
+            };
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
+                new AuthenticationProperties { IsPersistent = false });
+            return RedirectToAction("Index", "Home");
         }
-
-        // Chamado pelo JS (fetch) na tela de Registro ao clicar em CADASTRAR
-        [HttpPost]
-        public async Task<IActionResult> Registrar([FromBody] JsonElement body)
+        catch (Exception)
         {
-            var nome     = body.GetProperty("nome").GetString() ?? "";
-            var telefone = body.GetProperty("telefone").GetString() ?? "";
-            var email    = body.GetProperty("email").GetString() ?? "";
-            var senha    = body.GetProperty("senha").GetString() ?? "";
-
-            AppLogger.Info($"Tentativa de cadastro: {email}");
-
-            if (string.IsNullOrWhiteSpace(nome) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(senha))
-            {
-                AppLogger.Warning($"Cadastro rejeitado — dados incompletos: {email}");
-                return Json(new { ok = false, erro = "Preencha todos os campos obrigatórios." });
-            }
-
-            var emailJaExiste = await _db.Usuarios.AnyAsync(u => u.Email == email);
-            if (emailJaExiste)
-            {
-                AppLogger.Warning($"Cadastro rejeitado — e-mail já cadastrado: {email}");
-                return Json(new { ok = false, erro = "Este e-mail já está cadastrado." });
-            }
-
-            try
-            {
-                var usuario = new Usuario
-                {
-                    Nome          = nome,
-                    Telefone      = telefone,
-                    Email         = email,
-                    Senha         = senha,
-                    TipoUsuario   = "Cliente",
-                    Ativo         = true,
-                    DataCadastro  = DateTime.Now
-                };
-
-                _db.Usuarios.Add(usuario);
-                await _db.SaveChangesAsync();
-
-                AppLogger.Info($"Usuário cadastrado com sucesso: {email}");
-                return Json(new { ok = true });
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error($"Erro ao cadastrar usuário: {email}", ex);
-                return Json(new { ok = false, erro = "Erro interno ao salvar. Tente novamente." });
-            }
-            finally
-            {
-                AppLogger.Info($"Fim do processamento de cadastro: {email}");
-            }
+            AppLogger.Error("Falha ao iniciar a sessão web.");
+            ViewBag.Erro = "Não foi possível realizar login. Tente novamente.";
+            return View("Login");
         }
-
-        // Chamado pelo JS na tela EsqueceuSenha — verifica se o e-mail existe no banco
-        [HttpPost]
-        public async Task<IActionResult> VerificarEmail([FromBody] JsonElement body)
+        finally
         {
-            var email = body.GetProperty("email").GetString() ?? "";
-            AppLogger.Info($"Verificação de e-mail para redefinição de senha: {email}");
-
-            var existe = await _db.Usuarios.AnyAsync(u => u.Email == email && u.Ativo);
-
-            if (!existe)
-                AppLogger.Warning($"Redefinição de senha: e-mail não encontrado: {email}");
-
-            return Json(new { ok = existe });
-        }
-
-        // Chamado pelo JS na tela EsqueceuSenha — salva a nova senha no banco
-        [HttpPost]
-        public async Task<IActionResult> RedefinirSenha([FromBody] JsonElement body)
-        {
-            var email = body.GetProperty("email").GetString() ?? "";
-            var novaSenha = body.GetProperty("novaSenha").GetString() ?? "";
-
-            try
-            {
-                AppLogger.Info($"Redefinição de senha solicitada: {email}");
-
-                var usuario = await _db.Usuarios
-                    .FirstOrDefaultAsync(u => u.Email == email && u.Ativo);
-
-                if (usuario == null)
-                    throw new Exception("Usuário não encontrado.");
-
-                usuario.Senha = novaSenha;
-
-                await _db.SaveChangesAsync();
-
-                AppLogger.Info($"Senha redefinida com sucesso: {email}");
-
-                return Json(new { ok = true });
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error($"Erro ao redefinir senha: {email}", ex);
-
-                return Json(new
-                {
-                    ok = false,
-                    erro = ex.Message
-                });
-            }
-            finally
-            {
-                AppLogger.Info($"Fim do processamento de redefinição de senha: {email}");
-            }
-        }
-
-        [HttpGet]
-        public async Task<IActionResult> Logout()
-        {
-            await HttpContext.SignOutAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme);
-
-            AppLogger.Info("Usuário realizou logout.");
-
-            return RedirectToAction("Login", "Account");
-        }
-        [HttpGet]
-        public async Task<IActionResult> UsuarioLogado() // pega id do usuario para os campos de agendamento
-        {
-            var usuarioIdClaim = User.FindFirst("UsuarioId")?.Value;
-
-            if (string.IsNullOrEmpty(usuarioIdClaim))
-                return Unauthorized();
-
-            var usuario = await _db.Usuarios
-                .FirstOrDefaultAsync(u => u.UsuarioId == int.Parse(usuarioIdClaim));
-
-            if (usuario == null)
-                return NotFound();
-
-            return Json(new
-            {
-                nome = usuario.Nome,
-                telefone = usuario.Telefone
-            });
+            AppLogger.Debug("Autenticação web finalizada.");
         }
     }
 
+    [AllowAnonymous, HttpPost]
+    public async Task<IActionResult> Registrar([FromBody] JsonElement body, CancellationToken ct)
+    {
+        try
+        {
+            await authService.RegistrarAsync(LerTexto(body, "nome"), LerTexto(body, "email"),
+                LerTexto(body, "telefone"), LerTexto(body, "senha"), ct);
+            return Json(new { ok = true });
+        }
+        catch (RegraNegocioException ex)
+        {
+            AppLogger.Warning("Cadastro web rejeitado pela validação.");
+            return StatusCode(ex.StatusCode, new { ok = false, erro = ex.Message });
+        }
+        catch (Exception)
+        {
+            AppLogger.Error("Falha no cadastro web.");
+            return StatusCode(500, new { ok = false, erro = "Não foi possível concluir o cadastro. Tente novamente." });
+        }
+        finally
+        {
+            AppLogger.Debug("Cadastro web finalizado.");
+        }
+    }
+
+    // Mantemos a rota que o frontend antigo já chama, mas ela agora solicita um
+    // código enviado pelo servidor. Sua resposta não confirma a existência da conta.
+    [AllowAnonymous, HttpPost]
+    public Task<IActionResult> VerificarEmail([FromBody] JsonElement body, CancellationToken ct) =>
+        SolicitarRedefinicao(body, ct);
+
+    [AllowAnonymous, HttpPost]
+    public async Task<IActionResult> SolicitarRedefinicao([FromBody] JsonElement body, CancellationToken ct)
+    {
+        try
+        {
+            await authService.SolicitarRedefinicaoAsync(LerTexto(body, "email"), ct);
+            return Json(new { ok = true, mensagem = MensagemRecuperacao });
+        }
+        catch (Exception)
+        {
+            AppLogger.Error("Falha ao solicitar recuperação pela web.");
+            return StatusCode(500, new { ok = false, erro = "Não foi possível solicitar a recuperação. Tente novamente." });
+        }
+        finally
+        {
+            AppLogger.Debug("Solicitação de recuperação web finalizada.");
+        }
+    }
+
+    [AllowAnonymous, HttpPost]
+    public async Task<IActionResult> RedefinirSenha([FromBody] JsonElement body, CancellationToken ct)
+    {
+        try
+        {
+            // Um código gerado ou validado apenas no navegador não comprova posse
+            // do e-mail. O serviço exige o código que ele próprio enviou e persistiu.
+            await authService.RedefinirSenhaAsync(LerTexto(body, "email"), LerTexto(body, "codigo"),
+                LerTexto(body, "novaSenha"), ct);
+            return Json(new { ok = true });
+        }
+        catch (RegraNegocioException ex)
+        {
+            AppLogger.Warning("Redefinição web rejeitada pela validação.");
+            return StatusCode(ex.StatusCode, new { ok = false, erro = ex.Message });
+        }
+        catch (Exception)
+        {
+            AppLogger.Error("Falha na redefinição web.");
+            return StatusCode(500, new { ok = false, erro = "Não foi possível redefinir a senha. Tente novamente." });
+        }
+        finally
+        {
+            AppLogger.Debug("Redefinição web finalizada.");
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Logout()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToAction(nameof(Login));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> UsuarioLogado(CancellationToken ct)
+    {
+        try
+        {
+            if (!int.TryParse(User.FindFirstValue("UsuarioId"), out var usuarioId))
+                return Unauthorized();
+            var usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.UsuarioId == usuarioId && u.Ativo, ct);
+            if (usuario is null)
+                return Unauthorized();
+            return Json(new { nome = usuario.Nome, telefone = usuario.Telefone });
+        }
+        catch (Exception)
+        {
+            AppLogger.Error("Falha ao consultar o usuário da sessão web.");
+            return StatusCode(500, new { erro = "Não foi possível consultar o usuário." });
+        }
+        finally
+        {
+            AppLogger.Debug("Consulta do usuário da sessão finalizada.");
+        }
+    }
+
+    // Campos ausentes ou de outro tipo seguem para a validação como texto vazio.
+    // Isso evita lançar exceções de JSON e devolver detalhes internos ao cliente.
+    private static string LerTexto(JsonElement body, string propriedade) =>
+        body.ValueKind == JsonValueKind.Object && body.TryGetProperty(propriedade, out var valor) && valor.ValueKind == JsonValueKind.String
+            ? valor.GetString() ?? string.Empty
+            : string.Empty;
 }

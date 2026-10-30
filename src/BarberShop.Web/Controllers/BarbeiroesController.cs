@@ -8,9 +8,11 @@ using Microsoft.EntityFrameworkCore;
 using BarberShop.Data;
 using BarberShop.Models;
 using BarberShop.Utils;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BarberShop.Controllers
 {
+    [Authorize(Roles = "Admin")]
     public class BarbeiroesController : Controller
     {
         private readonly AppDbContext _context;
@@ -56,7 +58,7 @@ namespace BarberShop.Controllers
         // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("BarbeiroId,Nome,Iniciais,Telefone,Email,Ativo")] Barbeiro barbeiro)
+        public async Task<IActionResult> Create([Bind("Nome,Iniciais,Telefone,Email,Ativo")] Barbeiro barbeiro)
         {
             if (ModelState.IsValid)
             {
