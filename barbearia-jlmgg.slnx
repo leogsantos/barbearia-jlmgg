@@ -1,10 +1,53 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
-    <File Path="HANDOFF.md" />
+    <File Path="docs/api.md" />
     <File Path=".gitignore" />
     <File Path=".env.example" />
     <File Path="docker-compose.yml" />
+  </Folder>
+  <Folder Name="/mobile/">
+    <File Path="mobile/analysis_options.yaml" />
+    <File Path="mobile/pubspec.yaml" />
+  </Folder>
+  <Folder Name="/mobile/assets/fonts/">
+    <File Path="mobile/assets/fonts/BebasNeue-Regular.ttf" />
+    <File Path="mobile/assets/fonts/DMSans-Variable.ttf" />
+    <File Path="mobile/assets/fonts/OFL-BebasNeue.txt" />
+    <File Path="mobile/assets/fonts/OFL-DMSans.txt" />
+  </Folder>
+  <Folder Name="/mobile/lib/">
+    <File Path="mobile/lib/app_state.dart" />
+    <File Path="mobile/lib/main.dart" />
+    <File Path="mobile/lib/models.dart" />
+    <File Path="mobile/lib/theme.dart" />
+  </Folder>
+  <Folder Name="/mobile/lib/data/">
+    <File Path="mobile/lib/data/http_repository.dart" />
+    <File Path="mobile/lib/data/mock_repository.dart" />
+    <File Path="mobile/lib/data/repository.dart" />
+  </Folder>
+  <Folder Name="/mobile/lib/screens/">
+    <File Path="mobile/lib/screens/agendamento_detalhe_screen.dart" />
+    <File Path="mobile/lib/screens/agendamentos_screen.dart" />
+    <File Path="mobile/lib/screens/agendar_screens.dart" />
+    <File Path="mobile/lib/screens/cadastro_screen.dart" />
+    <File Path="mobile/lib/screens/esqueci_senha_screen.dart" />
+    <File Path="mobile/lib/screens/home_shell.dart" />
+    <File Path="mobile/lib/screens/login_screen.dart" />
+    <File Path="mobile/lib/screens/perfil_screen.dart" />
+    <File Path="mobile/lib/screens/servico_detalhe_screen.dart" />
+    <File Path="mobile/lib/screens/servicos_screen.dart" />
+    <File Path="mobile/lib/screens/sessao.dart" />
+    <File Path="mobile/lib/screens/splash_screen.dart" />
+  </Folder>
+  <Folder Name="/mobile/lib/widgets/">
+    <File Path="mobile/lib/widgets/code_input.dart" />
+    <File Path="mobile/lib/widgets/common.dart" />
+  </Folder>
+  <Folder Name="/mobile/test/">
+    <File Path="mobile/test/app_test.dart" />
+    <File Path="mobile/test/http_repository_test.dart" />
   </Folder>
   <Project Path="src/BarberShop.Core/BarberShop.Core.csproj" />
   <Project Path="src/BarberShop.Web/BarberShop.Web.csproj" />

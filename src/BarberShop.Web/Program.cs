@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using BarberShop.Data;
 using BarberShop.Utils;
@@ -63,6 +64,8 @@ var app = builder.Build();
 AppLogger.Init(app.Environment.ContentRootPath);
 
 AppLogger.Info($"Ambiente: {app.Environment.EnvironmentName}");
+var cs = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+AppLogger.Info($"Banco de dados: {cs.DataSource} / {cs.InitialCatalog}");
 
 if (!app.Environment.IsDevelopment())
 {

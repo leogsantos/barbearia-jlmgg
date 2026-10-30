@@ -94,6 +94,11 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 
+builder.Services.AddSwaggerGen();
+
+// Flutter web (porta de dev diferente da Api) precisa de CORS; só em Development
+builder.Services.AddCors(o => o.AddPolicy("Dev", p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+
 var app = builder.Build();
 AppLogger.Init(app.Environment.ContentRootPath);
 
@@ -139,6 +144,16 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:Appl
     // configurado; os testes usam outro ambiente e não entram neste bloco.
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
+// O preflight do Flutter é atendido antes da autenticação. Desligar as migrations
+// no ambiente local não desliga o CORS nem a documentação da API.
+app.UseRouting();
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors("Dev");
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 
 // A identidade precisa ser montada antes de avaliar [Authorize] e as roles.
