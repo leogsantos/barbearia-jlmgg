@@ -21,7 +21,7 @@ barbearia-jlmgg/
 └── .devcontainer/
 ```
 
-O schema do banco é definido pelas **migrations do EF Core** (`src/BarberShop.Core/Migrations`). A `BarberShop.Api` aplica as migrations automaticamente ao subir em ambiente de Development. Dados de exemplo: `db/seeds/popular_banco.py`.
+O schema do banco é definido pelas migrations do EF Core (src/BarberShop.Core/Migrations). A BarberShop.Api aplica as migrations e popula os dados iniciais automaticamente (categorias, serviços, barbeiros e o usuário admin) ao subir em ambiente de Development.
 
 ## Como rodar o projeto
 
@@ -47,6 +47,26 @@ O container traz .NET 10, `dotnet-ef`, GitHub CLI e Flutter (versão fixa em `.d
    Se a porta 1433 já estiver ocupada na sua máquina (ex: SQL Server instalado no Windows), mude `DB_PORT` no `.env` (ex: `14330`), rode `docker compose up -d db` de novo e use essa porta no `Server=` (e `127.0.0.1` no lugar de `localhost` se der timeout).
    Os dois projetos compartilham o mesmo `UserSecretsId`, então um comando vale para ambos. A senha nunca vai para o repositório.
 3. Abra `barbearia-jlmgg.slnx` no Visual Studio e rode `BarberShop.Api` (a primeira execução cria as tabelas via migrations) e `BarberShop.Web`.
+
+### Banco de Dados e Dados Iniciais (Seed)
+
+O projeto utiliza um mecanismo de *seed* automático em C# (`DbInitializer`) integrado ao ciclo de vida da API.
+
+Quando você inicia a aplicação em ambiente de desenvolvimento (`Development`):
+1. O EF Core aplica automaticamente todas as migrações pendentes no SQL Server.
+2. O sistema verifica se o banco já possui dados (idempotência). Caso esteja vazio, ele insere:
+   - **Categorias de serviço** (Cabelo, Barba, Combos)
+   - **Serviços padrão** com preços e durações
+   - **Barbeiros** cadastrados
+   - **Usuário Administrador padrão** (com senha criptografada via `PasswordHasher` do ASP.NET Core).
+
+db/
+└── seeds/             # (Substituído pelo seed automático em C# na inicialização da API)
+
+#### Credenciais do Admin Padrão
+As credenciais do administrador são lidas das configurações da aplicação ou de variáveis de ambiente:
+- **E-mail:** `admin@barbeariajlmgg.com` (configurável via `AdminSettings:Email`)
+- **Senha:** Configure com user-secrets (`dotnet user-secrets set "AdminSettings:Password" "<senha>" --project src/BarberShop.Api`) ou pela variável de ambiente `AdminSettings__Password`.
 
 ### E-mails de teste
 

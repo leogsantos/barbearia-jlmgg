@@ -1,10 +1,16 @@
 using BarberShop.Data;
+using BarberShop.Models;
+using BarberShop.Api;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// REGISTRO OBRIGATÓRIO: Necessário para o ASP.NET gerar o hash seguro da senha do admin
+builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -22,7 +28,22 @@ app.UseExceptionHandler(handler => handler.Run(context =>
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    var services = scope.ServiceProvider;
+
+    try
+    {
+        var context = services.GetRequiredService<AppDbContext>();
+        var passwordHasher = services.GetRequiredService<IPasswordHasher<Usuario>>();
+        var configuration = services.GetRequiredService<IConfiguration>();
+
+        // Executa as migrações e popula o banco automaticamente usando o nosso DbInitializer
+        await DbInitializer.Initialize(context, passwordHasher, configuration);
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Ocorreu um erro ao popular o banco de dados inicial.");
+    }
 
     app.UseCors("Dev");
     app.UseSwagger();
