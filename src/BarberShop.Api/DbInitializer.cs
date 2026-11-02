@@ -11,40 +11,100 @@ namespace BarberShop.Api
         {
             // Aplica as migrações pendentes automaticamente se houver
             await context.Database.MigrateAsync();
+            await using var transaction = await context.Database.BeginTransactionAsync();
 
-            // 1. Verifica se já existem categorias para evitar duplicação (Idempotência)
-            if (await context.CategoriaServicos.AnyAsync())
+            // 1. Garante que as categorias necessárias existam
+            var nomesCategorias = new[]
             {
-                return; // O banco já foi populado anteriormente
-            }
-
-            // 2. Inserir Categorias de Serviço
-            var categorias = new List<CategoriaServico>
-            {
-                new CategoriaServico { Nome = "Cabelo" },
-                new CategoriaServico { Nome = "Barba" },
-                new CategoriaServico { Nome = "Combos" }
+                "Cabelo",
+                "Barba",
+                "Combos",
+                "Serviços",
+                "Químicas"
             };
-            context.CategoriaServicos.AddRange(categorias);
+
+            foreach (var nomeCategoria in nomesCategorias)
+            {
+                if (!await context.CategoriaServicos.AnyAsync(c => c.Nome == nomeCategoria))
+                {
+                    context.CategoriaServicos.Add(new CategoriaServico { Nome = nomeCategoria });
+                }
+            }
             await context.SaveChangesAsync();
 
-            // 3. Inserir Serviços (com preços baseados no PIM)
-            var servicos = new List<Servico>
+            var categorias = await context.CategoriaServicos
+                .Where(c => nomesCategorias.Contains(c.Nome))
+                .ToDictionaryAsync(c => c.Nome, c => c);
+
+            // 2. Remove os serviços antigos que não fazem parte do catálogo atual
+            var servicosObsoletos = await context.Servicos
+                .Where(s => s.Nome == "Corte Clássico" || s.Nome == "Barba Terapia")
+                .ToListAsync();
+
+            foreach (var servico in servicosObsoletos)
             {
-                new Servico { Nome = "Corte Clássico", Preco = 45.00m, CategoriaServicoId = categorias[0].CategoriaServicoId },
-                new Servico { Nome = "Barba Terapia", Preco = 35.00m, CategoriaServicoId = categorias[1].CategoriaServicoId },
-                new Servico { Nome = "Corte + Barba", Preco = 70.00m, CategoriaServicoId = categorias[2].CategoriaServicoId }
+                servico.Ativo = false;
+            }
+
+            // 3. Insere ou reativa os serviços oficiais do catálogo
+            var servicosSeed = new (string Nome, decimal? Preco, string Categoria, int Duracao)[]
+            {
+                ("Corte Rápido", null, "Cabelo", 30),
+                ("Corte com Lavagem", null, "Cabelo", 45),
+                ("Corte + Barba", 70.00m, "Combos", 60),
+                ("Corte + Sobrancelha", 55.00m, "Combos", 45),
+                ("Barba", 20.00m, "Barba", 30),
+                ("Sobrancelha", 15.00m, "Barba", 20),
+                ("Pezinho", 15.00m, "Barba", 15),
+                ("Luzes", 60.00m, "Químicas", 90),
+                ("Botox Capilar", 100.00m, "Químicas", 60),
+                ("Platinado", 120.00m, "Químicas", 120)
             };
-            context.Servicos.AddRange(servicos);
+
+            foreach (var dadosServico in servicosSeed)
+            {
+                var servico = await context.Servicos
+                    .FirstOrDefaultAsync(s => s.Nome == dadosServico.Nome);
+
+                if (servico == null)
+                {
+                    context.Servicos.Add(new Servico
+                    {
+                        Nome = dadosServico.Nome,
+                        Preco = dadosServico.Preco,
+                        CategoriaServicoId = categorias[dadosServico.Categoria].CategoriaServicoId,
+                        DuracaoMinutos = dadosServico.Duracao,
+                        Ativo = true
+                    });
+                }
+                else
+                {
+                    servico.Preco = dadosServico.Preco;
+                    servico.CategoriaServicoId = categorias[dadosServico.Categoria].CategoriaServicoId;
+                    servico.DuracaoMinutos = dadosServico.Duracao;
+                    servico.Ativo = true;
+                }
+            }
 
             // 4. Inserir pelo menos 3 Barbeiros
-            var barbeiros = new List<Barbeiro>
+            var barbeirosSeed = new[]
             {
-                new Barbeiro { Nome = "Carlos Silva", Iniciais = "CS" },
-                new Barbeiro { Nome = "Lucas Mendes", Iniciais = "LM" },
-                new Barbeiro { Nome = "Mateus Souza", Iniciais = "MS" }
+                new { Nome = "Carlos Silva", Iniciais = "CS" },
+                new { Nome = "Lucas Mendes", Iniciais = "LM" },
+                new { Nome = "Mateus Souza", Iniciais = "MS" }
             };
-            context.Barbeiros.AddRange(barbeiros);
+
+            foreach (var barbeiroSeed in barbeirosSeed)
+            {
+                if (!await context.Barbeiros.AnyAsync(b => b.Nome == barbeiroSeed.Nome))
+                {
+                    context.Barbeiros.Add(new Barbeiro
+                    {
+                        Nome = barbeiroSeed.Nome,
+                        Iniciais = barbeiroSeed.Iniciais
+                    });
+                }
+            }
 
             // 5. Inserir o Usuário Admin (Lendo a senha de forma segura via configuração/.env)
             var adminEmail = configuration["AdminSettings:Email"] ?? "admin@barbeariajlmgg.com";
@@ -68,6 +128,7 @@ namespace BarberShop.Api
             }
 
             await context.SaveChangesAsync();
+            await transaction.CommitAsync();
         }
     }
 }

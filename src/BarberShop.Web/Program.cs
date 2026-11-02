@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using BarberShop.Data;
+using BarberShop.Services;
 using BarberShop.Utils;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -21,6 +22,7 @@ builder.Services
 // Configuração do banco de dados
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<AgendamentoService>();
 
 builder.WebHost.UseStaticWebAssets();
 

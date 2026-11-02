@@ -12,5 +12,7 @@ namespace BarberShop.Data
         public DbSet<CategoriaServico> CategoriaServicos { get; set; }
         public DbSet<Servico> Servicos { get; set; }
         public DbSet<Agendamento> Agendamentos { get; set; }
+
+        public DbSet<AgendamentoHistorico> AgendamentoHistoricos { get; set; }
     }
 }

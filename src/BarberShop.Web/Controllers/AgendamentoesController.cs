@@ -1,5 +1,6 @@
 using BarberShop.Data;
 using BarberShop.Models;
+using BarberShop.Services;
 using BarberShop.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -14,10 +15,12 @@ namespace BarberShop.Controllers
     public class AgendamentoesController : Controller
     {
         private readonly AppDbContext _context;
+        private readonly AgendamentoService _agendamentoService; // Adicionado
 
-        public AgendamentoesController(AppDbContext context)
+        public AgendamentoesController(AppDbContext context, AgendamentoService agendamentoService)
         {
             _context = context;
+            _agendamentoService = agendamentoService;
         }
         [HttpGet]
         public async Task<IActionResult> MeusAgendamentos()
@@ -222,67 +225,71 @@ namespace BarberShop.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        [HttpPost]
-        public async Task<IActionResult> CriarAgendamento([FromBody] Agendamento agendamento)
+[HttpPost]
+public async Task<IActionResult> CriarAgendamento([FromBody] Agendamento agendamento)
+{
+    var usuarioIdClaim = User.FindFirst("UsuarioId")?.Value;
+
+    if (string.IsNullOrEmpty(usuarioIdClaim))
+        return Unauthorized();
+
+    try
+    {
+        var usuario = await _context.Usuarios
+            .FirstOrDefaultAsync(u => u.UsuarioId == int.Parse(usuarioIdClaim));
+
+        if (usuario == null)
+            return Json(new { ok = false, erro = "Usuário não encontrado" });
+
+        agendamento.UsuarioId = usuario.UsuarioId;
+        agendamento.DataCriacao = DateTime.Now;
+
+        var servico = await _context.Servicos
+            .FirstOrDefaultAsync(s => s.ServicoId == agendamento.ServicoId);
+
+        if (servico == null)
         {
-
-            var usuarioIdClaim = User.FindFirst("UsuarioId")?.Value;
-            
-
-
-            
-            try
+            return Json(new
             {
-                var usuario = await _context.Usuarios
-                    .FirstOrDefaultAsync(u => u.UsuarioId == int.Parse(usuarioIdClaim));
-
-                agendamento.UsuarioId = usuario.UsuarioId;
-                    
-
-                agendamento.DataCriacao = DateTime.Now;
-
-                var servico = await _context.Servicos
-                    .FirstOrDefaultAsync(s => s.ServicoId == agendamento.ServicoId);
-
-                if (servico == null)
-                {
-                    return Json(new
-                    {
-                        ok = false,
-                        erro = "Serviço não encontrado"
-                    });
-                }
-
-                agendamento.ValorTotal = servico.Preco;
-
-                _context.Agendamentos.Add(agendamento);
-
-                await _context.SaveChangesAsync();
-
-                AppLogger.Info(
-                    $"Agendamento criado | Id={agendamento.AgendamentoId} | Usuario={usuario.Email} | Servico={agendamento.ServicoId} | Data={agendamento.DataHora}");
-
-                return Json(new { ok = true });
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error(
-                    "Erro ao criar agendamento",
-                    ex
-                );
-
-                return Json(new
-                {
-                    ok = false,
-                    erro = ex.Message
-                });
-            }
-            finally
-            {
-                AppLogger.Info("Finalizada tentativa de criação de agendamento.");
-            }
-
+                ok = false,
+                erro = "Serviço não encontrado"
+            });
         }
+
+        agendamento.ValorTotal = servico.Preco;
+
+        // Chamando o serviço que por sua vez executa a Stored Procedure sp_CriarAgendamento com validação de conflito
+        await _agendamentoService.CriarAgendamentoAsync(
+            agendamento.UsuarioId,
+            agendamento.BarbeiroId,
+            agendamento.ServicoId,
+            agendamento.DataHora,
+            agendamento.ValorTotal,
+            agendamento.NomeCliente,
+            agendamento.TelefoneCliente,
+            agendamento.Observacoes
+        );
+
+        AppLogger.Info(
+            $"Agendamento criado via SP | Usuario={usuario.Email} | Servico={agendamento.ServicoId} | Data={agendamento.DataHora}");
+
+        return Json(new { ok = true });
+    }
+    catch (Exception ex)
+    {
+        AppLogger.Error("Erro ao criar agendamento via SP", ex);
+
+        return Json(new
+        {
+            ok = false,
+            erro = ex.InnerException?.Message ?? ex.Message
+        });
+    }
+    finally
+    {
+        AppLogger.Info("Finalizada tentativa de criação de agendamento.");
+    }
+}
         
 
         [HttpPost]

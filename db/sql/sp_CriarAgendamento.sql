@@ -1,4 +1,4 @@
-CREATE PROCEDURE sp_CriarAgendamento
+CREATE OR ALTER PROCEDURE sp_CriarAgendamento
     @UsuarioId INT,
     @BarbeiroId INT,
     @ServicoId INT,
@@ -11,12 +11,14 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- Regra: O barbeiro não pode ter dois agendamentos no mesmo horário
     IF EXISTS (
         SELECT 1 
         FROM Agendamento 
         WHERE BarbeiroId = @BarbeiroId 
-          AND DataHora = @DataHora
+          AND CAST(DataHora AS DATE) = CAST(@DataHora AS DATE)
+          AND DATEPART(HOUR, DataHora) = DATEPART(HOUR, @DataHora)
+          AND DATEPART(MINUTE, DataHora) = DATEPART(MINUTE, @DataHora)
+          AND Status <> 'Cancelado'
     )
     BEGIN
         RAISERROR('O barbeiro já possui um agendamento neste horário.', 16, 1);
