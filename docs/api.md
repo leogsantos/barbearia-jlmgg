@@ -101,6 +101,31 @@ O código chega por e-mail, vale 15 minutos e só pode ser usado uma vez (#9). E
 | Enviar | nada |
 | Sucesso | `200` `[ { "id": 2, "nome": "João Vitor", "iniciais": "JV" } ]` (só barbeiros ativos; telefone e e-mail não são expostos) |
 
+## Administração do catálogo (somente Admin)
+
+Todas as operações abaixo exigem `Authorization: Bearer {token}` com usuário cujo perfil seja `Admin`.
+
+### POST /api/barbeiros · PUT /api/barbeiros/{id} · DELETE /api/barbeiros/{id}
+| Campo | Valor |
+|---|---|
+| Enviar | `{ "nome": "João Vitor", "iniciais": "JV", "telefone": "11999990000", "email": "joao@barbearia.com" }` |
+| Sucesso | `201` na criação; `200` na atualização; `204` na exclusão |
+| Regras | A exclusão é lógica: o barbeiro fica inativo |
+
+### POST /api/categorias · PUT /api/categorias/{id} · DELETE /api/categorias/{id}
+| Campo | Valor |
+|---|---|
+| Enviar | `{ "nome": "Cabelo", "icone": "ti-scissors" }` |
+| Sucesso | `201` na criação; `200` na atualização; `204` na exclusão |
+| Regras | `icone` é opcional; a exclusão é lógica |
+
+### POST /api/servicos · PUT /api/servicos/{id} · DELETE /api/servicos/{id}
+| Campo | Valor |
+|---|---|
+| Enviar | `{ "nome": "Corte masculino", "categoriaId": 1, "preco": 45.00, "duracaoMinutos": 30 }` |
+| Sucesso | `201` na criação; `200` na atualização; `204` na exclusão |
+| Regras | `preco` pode ser `null`; a categoria deve existir e estar ativa; duração entre 1 e 1440 minutos; a exclusão é lógica |
+
 ---
 
 ## Agendamentos
