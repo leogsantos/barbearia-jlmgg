@@ -119,3 +119,4 @@ rpswa.dswa.cache.json
 
 # Relatórios gerados a cada execução; evidências selecionadas ficam em docs/evidencias.
 TestResults/
+*.trx

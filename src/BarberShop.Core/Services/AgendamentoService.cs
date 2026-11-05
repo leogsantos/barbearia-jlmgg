@@ -10,9 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BarberShop.Services;
 
-// Web e API usam este mesmo serviço para que preço, propriedade e disponibilidade
-// não dependam da tela utilizada. Os controllers adaptam HTTP/JSON; as decisões
-// que podem aceitar ou rejeitar uma reserva ficam concentradas aqui.
+// Web e API compartilham as regras de propriedade, preço e disponibilidade da agenda.
 public sealed class AgendamentoService(AppDbContext context, TimeProvider timeProvider) : IAgendamentoService
 {
     private static readonly TimeZoneInfo FusoHorario = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -22,9 +20,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         try
         {
             await ValidarUsuarioAtivoAsync(usuarioId, ct);
-            // O Core devolve o histórico completo do proprietário, inclusive cancelamentos.
-            // Uma tela pode escolher o que mostrar, mas essa escolha não apaga os registros
-            // nem deve limitar o histórico disponibilizado para outros consumidores.
+            // A listagem mantém o histórico completo, inclusive reservas canceladas.
             var agendamentos = await context.Agendamentos.AsNoTracking()
                 .Include(a => a.Servico)
                 .Include(a => a.Barbeiro)
@@ -91,10 +87,8 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
             await ValidarDisponibilidadeAsync(request, servico.DuracaoMinutos, null, ct);
 
-            // O usuário vem da sessão ou da seleção autorizada do administrador. Preço e
-            // status são obtidos no servidor: aceitar esses valores do formulário permitiria
-            // forjar o dono, registrar outro valor ou criar uma reserva como concluída.
-            // Preço nulo conserva o significado "a consultar" do cadastro do serviço.
+            // Dono vem da sessão ou da seleção Admin; preço e status são definidos no servidor.
+            // Preço nulo preserva o significado "a consultar" do serviço.
             var agendamento = new Agendamento
             {
                 UsuarioId = usuarioId,
@@ -127,9 +121,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
             await ValidarDisponibilidadeAsync(request, servico.DuracaoMinutos, id, ct);
 
-            // Alterar uma reserva não transfere seu proprietário nem recria sua data de
-            // cadastro. O preço é recalculado com o serviço selecionado, inclusive quando
-            // passa de um valor definido para "a consultar", ou no sentido contrário.
+            // Preserva dono e data de criação; recalcula o preço pelo serviço selecionado.
             agendamento.BarbeiroId = barbeiro.BarbeiroId;
             agendamento.Barbeiro = barbeiro;
             agendamento.ServicoId = servico.ServicoId;
@@ -151,9 +143,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         {
             await ValidarUsuarioAtivoAsync(usuarioId, ct);
             var agendamento = await CarregarAgendamentoAsync(id, usuarioId, administrador, ct);
-            // A repetição do pedido pode acontecer após uma resposta perdida na rede.
-            // Cancelar novamente é inofensivo; remover a linha destruiria o histórico
-            // e impediria distinguir uma reserva cancelada de uma reserva inexistente.
+            // Repetir o cancelamento é inofensivo e mantém o histórico da reserva.
             if (string.Equals(agendamento.Status, "Cancelado", StringComparison.OrdinalIgnoreCase))
                 return true;
 
@@ -180,9 +170,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
             .SingleOrDefaultAsync(a => a.AgendamentoId == id, ct)
             ?? throw new RegraNegocioException(404, "Agendamento não encontrado.");
 
-        // O sinalizador administrativo só pode ser informado por uma camada que já
-        // verificou o perfil da sessão. Ele não faz parte do DTO recebido do cliente.
-        // Nos fluxos comuns, conhecer um ID não autoriza acessar a reserva de outro usuário.
+        // A entrada verifica o perfil Admin; este sinalizador não pertence ao DTO do cliente.
         if (!administrador && agendamento.UsuarioId != usuarioId)
             throw new RegraNegocioException(403, "Você não tem acesso a este agendamento.");
 
@@ -191,13 +179,9 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
 
     private async Task<Barbeiro> CarregarBarbeiroAtivoAsync(int barbeiroId, CancellationToken ct)
     {
-        // Duas requisições podem consultar a mesma agenda ainda vazia antes de gravar.
-        // No SQL Server, a linha do barbeiro é o ponto comum usado para coordenar essas
-        // gravações: UPDLOCK obtém o bloqueio de atualização e HOLDLOCK o mantém até o
-        // fim da transação. Assim, criação e remarcação para esse barbeiro aguardam a
-        // decisão anterior antes de verificar o intervalo. Os parâmetros continuam
-        // parametrizados pelo EF; o ID nunca é concatenado como SQL recebido do usuário.
-        // O caminho SQLite permite testar as regras, mas não reproduz esses bloqueios.
+        // A linha do barbeiro coordena gravações concorrentes, mesmo com a agenda vazia.
+        // UPDLOCK/HOLDLOCK mantém o bloqueio até o fim da transação, antes de consultar o intervalo.
+        // O EF parametriza o ID. SQLite testa as regras, mas não reproduz este bloqueio.
         var query = context.Database.IsSqlServer()
             ? context.Barbeiros.FromSqlInterpolated($"SELECT * FROM [Barbeiro] WITH (UPDLOCK, HOLDLOCK) WHERE [BarbeiroId] = {barbeiroId}")
             : context.Barbeiros.AsQueryable();
@@ -232,15 +216,11 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
             throw new RegraNegocioException(400, "Informe os dados do agendamento.");
 
         var erros = new List<ValidationResult>();
-        // A validação também pertence ao serviço porque ele é chamado pela Web e pode
-        // ser utilizado fora de um controller marcado como ApiController. Confiar apenas
-        // no model binding deixaria um consumidor interno passar por regras diferentes.
+        // Validar aqui também protege chamadas da Web e outros consumidores sem ApiController.
         if (!Validator.TryValidateObject(request, new ValidationContext(request), erros, validateAllProperties: true))
             throw new RegraNegocioException(400, string.Join(" ", erros.Select(e => e.ErrorMessage)));
 
-        // O contrato usa hora local de São Paulo, sem deslocamento. Rejeitamos datas
-        // marcadas como UTC/Local para não converter silenciosamente pelo fuso do servidor;
-        // o mesmo texto precisa representar o mesmo horário em qualquer ambiente.
+        // Hora local de São Paulo, sem offset: não converter conforme o fuso do servidor.
         if (request.DataHora.Kind != DateTimeKind.Unspecified)
             throw new RegraNegocioException(400, "Informe data e hora locais de São Paulo, sem Z ou deslocamento UTC.");
 
@@ -250,33 +230,24 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
 
     private async Task ValidarDisponibilidadeAsync(AgendamentoRequest request, int duracaoMinutos, int? ignorarId, CancellationToken ct)
     {
-        // A espera pelo bloqueio pode ter consumido o tempo que faltava para a reserva.
-        // Conferimos novamente a futuridade depois de carregar as referências e antes
-        // de decidir pela disponibilidade, sem criar uma antecedência mínima artificial.
+        // A espera pelo bloqueio pode ter tornado a data passada; conferir novamente.
         if (request.DataHora <= AgoraLocal())
             throw new RegraNegocioException(400, "O agendamento deve ser para uma data e hora futuras.");
 
-        // Verificamos o limite antes da soma para que uma data válida isoladamente não
-        // provoque estouro ao acrescentar a duração. Isso não impõe um teto comercial à
-        // duração: trata apenas o limite representável pelo tipo DateTime.
+        // Evita estouro de DateTime ao somar a duração, sem impor um limite comercial.
         if (request.DataHora > DateTime.MaxValue.AddMinutes(-duracaoMinutos))
             throw new RegraNegocioException(400, "A data e a duração informadas ultrapassam o limite permitido.");
 
         var fim = request.DataHora.AddMinutes(duracaoMinutos);
-        // Um agendamento que começa no fim ou depois do novo intervalo já pode ser
-        // descartado. Na edição, o próprio ID fica fora da consulta para que a reserva
-        // não seja confundida com uma concorrente ao manter ou ajustar seu horário.
-        // A soma das durações é feita em C# para manter a comparação portável entre
-        // SQL Server e SQLite, sem depender de funções de data específicas do provedor.
+        // Descarta reservas posteriores ao intervalo e o próprio ID durante a edição.
+        // A soma em C# mantém a consulta compatível com SQL Server e SQLite.
         var agenda = await context.Agendamentos.AsNoTracking().Include(a => a.Servico)
             .Where(a => a.BarbeiroId == request.BarbeiroId && a.AgendamentoId != (ignorarId ?? 0) && a.DataHora < fim)
             .ToListAsync(ct);
 
-        // Usamos intervalos semifechados [início, fim): 14:00–14:45 e 14:45–15:15
-        // são horários contíguos válidos. Como a consulta já garantiu inícioExistente <
-        // fimNovo, resta verificar fimExistente > inícioNovo. Essa comparação também
-        // detecta uma nova reserva que comece antes e avance sobre uma já existente.
-        // Cancelamentos conservam o registro, mas deixam de ocupar a agenda.
+        // Intervalos [início, fim) permitem 14:00–14:45 seguido de 14:45–15:15.
+        // Com inícioExistente < fimNovo, há conflito se fimExistente > inícioNovo.
+        // Cancelamentos mantêm o registro, mas liberam o horário.
         foreach (var existente in agenda.Where(a => !string.Equals(a.Status, "Cancelado", StringComparison.OrdinalIgnoreCase)))
         {
             var duracaoExistente = existente.Servico?.DuracaoMinutos ?? 0;
@@ -290,8 +261,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
 
     private static void ValidarAlteracao(Agendamento agendamento)
     {
-        // Reagendar não reativa um cancelamento e não reabre um atendimento concluído.
-        // O caso idempotente de cancelar algo já cancelado é tratado antes desta regra.
+        // Cancelados e concluídos não podem ser reabertos por uma remarcação.
         if (!string.Equals(agendamento.Status, "Confirmado", StringComparison.OrdinalIgnoreCase))
             throw new RegraNegocioException(409, "Somente agendamentos confirmados podem ser alterados ou cancelados.");
     }
@@ -301,11 +271,8 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         IDbContextTransaction? transacao = null;
         try
         {
-            // Consultar a disponibilidade e salvar precisam formar uma única operação.
-            // No SQL Server, Serializable mantém a consistência das leituras até o commit;
-            // o bloqueio por barbeiro coordena os pedidos que disputam o mesmo profissional.
-            // A transação simples do SQLite serve à verificação funcional nos testes e não
-            // constitui uma prova de concorrência equivalente ao ambiente SQL Server.
+            // Consulta e gravação formam uma operação: Serializable preserva as leituras
+            // até o commit, em conjunto com o bloqueio por barbeiro.
             transacao = context.Database.IsSqlServer()
                 ? await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
                 : await context.Database.BeginTransactionAsync(ct);
@@ -331,9 +298,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         }
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 2601 or 2627)
         {
-            // Uma disputa no banco pode exigir que o cliente consulte novamente a agenda.
-            // Não repetimos a gravação automaticamente, pois o horário pode ter sido ocupado
-            // e a decisão deve passar outra vez pela verificação de disponibilidade.
+            // Não repetir a gravação automaticamente: o horário pode ter sido ocupado.
             AppLogger.Error($"Conflito no banco durante {operacao}.", ex);
             throw new RegraNegocioException(409, "A agenda foi alterada por outra operação. Atualize os dados e tente novamente.");
         }
@@ -349,21 +314,16 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         }
         finally
         {
-            // Descartar a transação libera os recursos e desfaz a gravação quando o fluxo
-            // não chegou ao commit. O finally também executa em erro de negócio, falha de
-            // persistência ou cancelamento da requisição, preservando o dado anterior.
+            // Sem commit, o descarte desfaz a gravação; em qualquer caso, libera os recursos.
             if (transacao is not null)
                 await transacao.DisposeAsync();
         }
     }
 
-    // O relógio é injetado para controlar o tempo nos testes. A conversão usa o fuso da
-    // barbearia, evitando que DateTime.Now altere a regra conforme a máquina que hospeda a API.
+    // O fuso da barbearia independe do servidor; o relógio injetado permite testes determinísticos.
     private DateTime AgoraLocal() => TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), FusoHorario).DateTime;
 
-    // O resultado contém somente os dados de agenda necessários aos consumidores. Não
-    // serializamos as entidades de navegação, que poderiam incluir campos de usuário
-    // sem relação com a reserva, nem expomos uma entidade rastreada para edição externa.
+    // O DTO evita serializar entidades de navegação e dados internos do usuário.
     private static AgendamentoResponse Mapear(Agendamento agendamento) => new()
     {
         AgendamentoId = agendamento.AgendamentoId,

@@ -17,7 +17,7 @@ namespace BarberShop.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.8")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -75,7 +75,43 @@ namespace BarberShop.Migrations
 
                     b.HasIndex("UsuarioId");
 
-                    b.ToTable("Agendamento");
+                    b.ToTable("Agendamento", t =>
+                        {
+                            t.HasTrigger("trg_HistoricoStatusAgendamento");
+
+                            t.HasTrigger("trg_ValidaAgendamento");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("BarberShop.Models.AgendamentoHistorico", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AgendamentoId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DataAlteracao")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("StatusAntigo")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("StatusNovo")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgendamentoId");
+
+                    b.ToTable("AgendamentoHistoricos");
                 });
 
             modelBuilder.Entity("BarberShop.Models.Barbeiro", b =>
@@ -282,6 +318,17 @@ namespace BarberShop.Migrations
                     b.Navigation("Servico");
 
                     b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("BarberShop.Models.AgendamentoHistorico", b =>
+                {
+                    b.HasOne("BarberShop.Models.Agendamento", "Agendamento")
+                        .WithMany()
+                        .HasForeignKey("AgendamentoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Agendamento");
                 });
 
             modelBuilder.Entity("BarberShop.Models.PasswordResetCode", b =>

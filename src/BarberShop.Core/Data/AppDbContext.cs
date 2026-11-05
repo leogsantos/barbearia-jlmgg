@@ -13,15 +13,21 @@ namespace BarberShop.Data
         public DbSet<Servico> Servicos { get; set; }
         public DbSet<Agendamento> Agendamentos { get; set; }
         public DbSet<PasswordResetCode> PasswordResetCodes { get; set; }
+        public DbSet<AgendamentoHistorico> AgendamentoHistoricos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            // A consulta antes do cadastro melhora a mensagem de erro, mas não evita
-            // dois pedidos simultâneos. O índice garante a unicidade também no banco.
+            // SQL Server rejects the direct OUTPUT clause on tables with enabled triggers.
+            modelBuilder.Entity<Agendamento>().ToTable(table =>
+            {
+                table.HasTrigger("trg_ValidaAgendamento");
+                table.HasTrigger("trg_HistoricoStatusAgendamento");
+                table.UseSqlOutputClause(false);
+            });
+            // Garante e-mail único mesmo entre cadastros simultâneos.
             modelBuilder.Entity<Usuario>().HasIndex(u => u.Email).IsUnique();
-            // Códigos antigos permanecem para controlar tentativas e frequência.
-            // O filtro permite vários registros usados, mas só um código pendente por conta.
+            // Preserva os códigos usados e limita a um pendente por conta.
             modelBuilder.Entity<PasswordResetCode>()
                 .HasIndex(c => c.UsuarioId).IsUnique().HasFilter("[UtilizadoEmUtc] IS NULL");
         }

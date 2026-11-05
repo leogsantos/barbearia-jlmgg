@@ -19,7 +19,7 @@ Início registrado no TRX: `2026-10-22T16:20:36.5390713Z`. Fim: `2026-10-22T16:2
 | WebAppointmentReviewTests | 5 |
 | WebAuthorizationTests | 17 |
 
-A fonte primária desta contagem é [backend.trx](backend.trx), copiada diretamente da execução bem-sucedida. Os casos e suas asserções estão em `tests/BarberShop.Tests`.
+Esta contagem resume a execução original. O TRX é saída local e não acompanha o repositório. Os casos e suas asserções estão em `tests/BarberShop.Tests`.
 
 ## Como repetir
 

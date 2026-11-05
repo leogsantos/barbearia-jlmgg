@@ -2,38 +2,38 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using BarberShop;
+using BarberShop.Api;
 using BarberShop.Api.Authentication;
 using BarberShop.Authentication;
 using BarberShop.Data;
+using BarberShop.Models;
 using BarberShop.Services;
 using BarberShop.Utils;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// O contexto usa SQL Server na aplicação. Os testes substituem esse registro por
-// SQLite, sem mudar os controllers nem a implementação dos serviços compartilhados.
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("RestrictedConnection")
+        ?? builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddBarberShopServices(builder.Configuration);
-// O DTO define exatamente o que o consumidor pode enviar. Campos extras geram 400:
-// um app não consegue incluir preço, status ou perfil fora do contrato da operação.
+// Rejeita campos extras que poderiam alterar preço, status ou perfil.
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
-    // Mantém um único formato de erro, inclusive quando a validação acontece
-    // antes de o método do controller ser chamado pelo ASP.NET.
+    // Validação e regras de negócio usam o mesmo formato de erro.
     options.SuppressMapClientErrors = true;
     options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(new { erro = "Dados inválidos. Confira os campos obrigatórios e os formatos enviados." });
 });
 builder.Services.AddEndpointsApiExplorer();
-// A chave vem de Jwt__Key, fora do código versionado. A validação na inicialização
-// evita descobrir uma configuração incompleta só no primeiro pedido de login.
+// Rejeita configuração JWT incompleta antes de aceitar requisições.
 builder.Services.AddOptions<JwtOptions>().BindConfiguration("Jwt")
     .Validate(options => Encoding.UTF8.GetByteCount(options.Key) >= 32, "Defina Jwt__Key no ambiente, com pelo menos 32 bytes.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer) && !string.IsNullOrWhiteSpace(options.Audience), "Configure emissor e público do JWT.")
@@ -52,7 +52,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ValidateLifetime = true, ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Key)),
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-            // Não acrescenta a tolerância padrão do framework ao vencimento informado.
+            // Sem tolerância extra após a expiração.
             ClockSkew = TimeSpan.Zero,
             RoleClaimType = ClaimTypes.Role, NameClaimType = ClaimTypes.Name
         };
@@ -60,9 +60,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         {
             OnTokenValidated = async context =>
             {
-                // Assinatura válida prova que o token foi emitido pelo servidor, mas a
-                // conta pode ter sido desativada ou alterada depois. A consulta abaixo
-                // revoga o acesso já no próximo pedido, sem esperar o JWT vencer.
+                // Confere o estado atual para revogar tokens após mudanças na conta.
                 if (!int.TryParse(context.Principal?.FindFirst("UsuarioId")?.Value, out var usuarioId))
                 {
                     context.Fail("Identidade inválida.");
@@ -77,8 +75,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             },
             OnChallenge = async context =>
             {
-                // Na API a falta de login é uma resposta JSON 401. O app não deve
-                // receber a página HTML de login que o site usa na autenticação por cookie.
+                // Responde 401 em JSON em vez de redirecionar para o login.
                 context.HandleResponse();
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.Headers.WWWAuthenticate = "Bearer";
@@ -86,7 +83,6 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             },
             OnForbidden = async context =>
             {
-                // O token foi aceito, mas o perfil não autoriza a ação solicitada.
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { erro = "Acesso negado." });
             }
@@ -94,7 +90,28 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "BarberShop.Api", Version = "v1" });
+
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Description = "Informe o token JWT no formato: Bearer {seu token}",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+
+    c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecuritySchemeReference("Bearer", document),
+            new List<string>()
+        }
+    });
+});
 
 // Flutter web (porta de dev diferente da Api) precisa de CORS; só em Development
 builder.Services.AddCors(o => o.AddPolicy("Dev", p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
@@ -102,8 +119,7 @@ builder.Services.AddCors(o => o.AddPolicy("Dev", p => p.AllowAnyOrigin().AllowAn
 var app = builder.Build();
 AppLogger.Init(app.Environment.ContentRootPath);
 
-// Concentra a tradução das falhas do Core para HTTP. Os serviços continuam sem
-// depender de ControllerBase, JsonResult ou qualquer detalhe da aplicação Web.
+// Traduz falhas do Core para o contrato HTTP.
 app.Use(async (context, next) =>
 {
     try { await next(context); }
@@ -114,8 +130,7 @@ app.Use(async (context, next) =>
     }
     catch (Exception ex) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
     {
-        // O detalhe técnico fica no log. A resposta não revela SQL, stack trace ou
-        // informações de configuração para quem fez a requisição.
+        // Detalhes técnicos ficam somente no log.
         AppLogger.Error("Falha inesperada na API.", ex);
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         await context.Response.WriteAsJsonAsync(new { erro = "Não foi possível concluir a operação." });
@@ -125,8 +140,7 @@ app.Use(async (context, next) =>
 
 app.UseStatusCodePages(async statusContext =>
 {
-    // Também cobre erros de roteamento e de tipo de conteúdo, que não passam
-    // pelos métodos dos controllers: por exemplo, rota inexistente ou texto no lugar de JSON.
+    // Mantém o formato de erro nas falhas de roteamento e conteúdo.
     var response = statusContext.HttpContext.Response;
     var mensagem = response.StatusCode switch
     {
@@ -140,10 +154,12 @@ app.UseStatusCodePages(async statusContext =>
 
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:ApplyMigrations", true))
 {
-    // Mantém o fluxo do setup do grupo. Essa execução altera o schema do banco
-    // configurado; os testes usam outro ambiente e não entram neste bloco.
     using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlServer(app.Configuration.GetConnectionString("DefaultConnection")).Options;
+    await using var db = new AppDbContext(options);
+    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<Usuario>>();
+    await DbInitializer.Initialize(db, hasher, app.Configuration);
 }
 
 // O preflight do Flutter é atendido antes da autenticação. Desligar as migrations
@@ -156,12 +172,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// A identidade precisa ser montada antes de avaliar [Authorize] e as roles.
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.Run();
 
-// Dá ao WebApplicationFactory acesso ao ponto de entrada nos testes de integração.
+// Expõe o ponto de entrada aos testes de integração.
 public partial class Program { }

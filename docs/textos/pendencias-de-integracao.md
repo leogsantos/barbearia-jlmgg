@@ -16,6 +16,6 @@ Registro de apoio editorial e técnico, separado do conteúdo acadêmico. Situa�
 
 ## Evidência de execução recebida
 
-A execução da suíte revisada aprovou 100 testes: zero falhas e zero ignorados, em 31,567 segundos. A evidência entregue está em [testes.md](../evidencias/testes.md) e [backend.trx](../evidencias/backend.trx). A contagem inclui formatos HTTP 404/405/415, cliente SMTP com capturador local, coerência/geração de migrações sem conexão SQL Server e um fluxo com Kestrel por conexão TCP em loopback. Os novos cenários cobrem as correções de credencial concorrente, recuperação vinculada ao e-mail, preservação de histórico e validação decimal em pt-BR/en-US. O resultado quantitativo foi atualizado na etapa 4.
+A execução de 22/10 aprovou 100 testes; a de 30/10 aprovou 106 após os seis cenários de navegação do login. Os resumos estão em [testes.md](../evidencias/testes.md) e [login-2026-10-30.md](../evidencias/login-2026-10-30.md). Relatórios TRX são saídas locais. Essas execuções anteriores usam SQLite e não comprovam a integração com as triggers e procedures acrescentadas à main em novembro.
 
 As etapas 4 e 6 podem ser incorporadas às seções correspondentes do relatório após a conferência do contrato e das evidências. Os textos representam a parcela técnica redigida; a entrega acadêmica de #29 ainda depende dos prints e da revisão conjunta. Não incluir este arquivo de pendências como desenvolvimento acadêmico nem transformar ações futuras em resultados realizados.

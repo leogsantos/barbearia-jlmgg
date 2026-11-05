@@ -12,8 +12,7 @@ using System.Text.Json;
 
 namespace BarberShop.Controllers;
 
-// A sessão é por cookie no MVC. Só as ações de entrada, cadastro e recuperação
-// liberam acesso anônimo; consultar dados da sessão exige autenticação válida.
+// O MVC usa cookie; somente entrada, cadastro e recuperação permitem acesso anônimo.
 [Authorize]
 public class AccountController(AppDbContext db, IAuthService authService) : Controller
 {
@@ -22,9 +21,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
     [AllowAnonymous, HttpGet]
     public IActionResult Login()
     {
-        // Depois de autenticar, voltar ao formulário deve abrir a agenda, em vez
-        // de sugerir que o login falhou. A raiz agora pertence à Home.
-        // O middleware já conferiu o cookie e o estado atual da conta antes daqui.
+        // O middleware validou o cookie; quem já entrou segue para a Home.
         return User.Identity?.IsAuthenticated == true
             ? RedirectToAction("Index", "Home")
             : View();
@@ -48,9 +45,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
                 return View("Login");
             }
 
-            // O identificador e o papel são obtidos da conta autenticada. O marcador
-            // acompanha a credencial atual para que uma recuperação invalide cookies
-            // antigos na validação de sessão, sem colocar o hash da senha no navegador.
+            // O marcador permite invalidar cookies antigos após redefinir a senha.
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, user.UsuarioId.ToString()),
@@ -102,8 +97,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
         }
     }
 
-    // Mantemos a rota que o frontend antigo já chama, mas ela agora solicita um
-    // código enviado pelo servidor. Sua resposta não confirma a existência da conta.
+    // Preserva a rota da interface antiga com a recuperação real do servidor.
     [AllowAnonymous, HttpPost]
     public Task<IActionResult> VerificarEmail([FromBody] JsonElement body, CancellationToken ct) =>
         SolicitarRedefinicao(body, ct);
@@ -132,8 +126,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
     {
         try
         {
-            // Um código gerado ou validado apenas no navegador não comprova posse
-            // do e-mail. O serviço exige o código que ele próprio enviou e persistiu.
+            // O serviço exige o código enviado por e-mail, mesmo quando a interface o simula.
             await authService.RedefinirSenhaAsync(LerTexto(body, "email"), LerTexto(body, "codigo"),
                 LerTexto(body, "novaSenha"), ct);
             return Json(new { ok = true });
@@ -184,8 +177,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
         }
     }
 
-    // Campos ausentes ou de outro tipo seguem para a validação como texto vazio.
-    // Isso evita lançar exceções de JSON e devolver detalhes internos ao cliente.
+    // Campos ausentes ou de outro tipo seguem como texto vazio para a validação do Core.
     private static string LerTexto(JsonElement body, string propriedade) =>
         body.ValueKind == JsonValueKind.Object && body.TryGetProperty(propriedade, out var valor) && valor.ValueKind == JsonValueKind.String
             ? valor.GetString() ?? string.Empty

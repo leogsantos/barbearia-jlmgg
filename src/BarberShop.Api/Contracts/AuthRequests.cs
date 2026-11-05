@@ -2,9 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace BarberShop.Api.Contracts;
 
-// Cada pedido declara só os campos necessários para aquela operação. As anotações
-// tratam formato e tamanho; as regras que consultam o banco ficam no AuthService.
-// O Program também rejeita propriedades JSON que não existem nestas classes.
 public sealed class LoginRequest
 {
     [Required, EmailAddress, MaxLength(150)]
@@ -41,6 +38,5 @@ public sealed class RedefinirSenhaRequest
     public string NovaSenha { get; init; } = "";
 }
 
-// Resposta separada da entidade para que senha e dados de recuperação não sejam
-// incluídos por acidente quando a entidade ganhar novos campos no futuro.
+// Evita expor credenciais ao serializar a resposta.
 public sealed record UsuarioResponse(int UsuarioId, string Nome, string Email, string TipoUsuario);

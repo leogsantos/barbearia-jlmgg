@@ -11,9 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BarberShop.Authentication;
 
-// API e MVC usam a mesma regra para que mudar a forma de acesso não mude as
-// garantias sobre cadastro, senha e recuperação. O relógio é uma dependência:
-// os testes conseguem atravessar o vencimento sem esperar quinze minutos reais.
+// Cadastro, senha e recuperação seguem as mesmas regras na Web e na API.
 public sealed class AuthService(
     AppDbContext db,
     IPasswordHasher<Usuario> passwordHasher,
@@ -48,8 +46,7 @@ public sealed class AuthService(
                 Ativo = true,
                 DataCadastro = timeProvider.GetUtcNow().UtcDateTime
             };
-            // O PasswordHasher guarda salt e parâmetros junto do hash. Não precisamos
-            // criar uma criptografia própria nem guardar a senha para compará-la depois.
+            // O PasswordHasher inclui salt e parâmetros no hash armazenado.
             usuario.Senha = passwordHasher.HashPassword(usuario, senha);
             db.Usuarios.Add(usuario);
             await db.SaveChangesAsync(ct);
@@ -96,11 +93,9 @@ public sealed class AuthService(
             }
             else
             {
-                // A base antiga guardava texto. Só convertemos essa conta depois de
-                // comprovar sua senha; um hash reconhecido nunca entra neste caminho.
-                // SHA-256 aqui serve apenas para comparar dois buffers de tamanho fixo,
-                // em tempo constante. A senha persistida será protegida pelo PasswordHasher.
-                // Este trecho deve sair após a conversão controlada das contas restantes.
+                // Contas legadas só são convertidas após senha correta; hashes não entram aqui.
+                // SHA-256 permite a comparação em tempo constante, mas a gravação usa PasswordHasher.
+                // Retirar esta compatibilidade após converter as contas restantes.
                 var esperado = SHA256.HashData(Encoding.UTF8.GetBytes(usuario.Senha));
                 var recebido = SHA256.HashData(Encoding.UTF8.GetBytes(senha));
                 if (!CryptographicOperations.FixedTimeEquals(esperado, recebido))
@@ -139,9 +134,8 @@ public sealed class AuthService(
                 return;
 
             var agora = timeProvider.GetUtcNow();
-            // Os registros são pequenos e o limite é por conta: um pedido por minuto
-            // e cinco por hora. A comparação das datas fica em memória para manter
-            // o mesmo comportamento no SQL Server e no SQLite usado nos testes.
+            // Limite por conta: um pedido por minuto e cinco por hora.
+            // Comparar as datas em memória mantém a consulta compatível com SQLite.
             var recentes = await db.Set<PasswordResetCode>().Where(c => c.UsuarioId == usuario.UsuarioId)
                 .OrderByDescending(c => c.Id).Take(20).ToListAsync(ct);
             if (recentes.Any(c => c.CriadoEmUtc > agora.AddMinutes(-1)) ||
@@ -154,14 +148,11 @@ public sealed class AuthService(
                 anterior.UtilizadoEmUtc = agora;
                 anterior.Versao = Guid.NewGuid();
             }
-            // O índice permite somente um código não utilizado por usuário. Primeiro
-            // invalidamos o anterior e persistimos essa mudança; inserir o novo antes
-            // disso poderia violar o índice por causa da ordem dos comandos do EF.
+            // Persistir a invalidação antes da inserção evita violar o índice de código único.
             if (anteriores.Count > 0)
                 await db.SaveChangesAsync(ct);
 
-            // O gerador criptográfico evita códigos previsíveis. Mesmo com apenas seis
-            // dígitos, a base recebe um hash com salt; o valor legível existe só no envio.
+            // O código é aleatório; seu valor legível vai ao e-mail e o banco recebe o hash.
             var codigo = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(CultureInfo.InvariantCulture);
             var registro = new PasswordResetCode
             {
@@ -181,9 +172,7 @@ public sealed class AuthService(
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
-                // Uma falha SMTP não pode virar um oráculo de e-mails cadastrados.
-                // Mantemos a resposta genérica e invalidamos o código que não conseguimos
-                // entregar. O cancelamento da requisição continua sendo propagado.
+                // Invalidar o código sem revelar se a conta existe quando o SMTP falha.
                 AppLogger.Error("Envio da recuperação de senha indisponível; código invalidado.");
                 registro.UtilizadoEmUtc = agora;
                 registro.Versao = Guid.NewGuid();
@@ -192,8 +181,7 @@ public sealed class AuthService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Outra requisição já alterou o código. Não repetimos o envio, nem indicamos
-            // ao cliente se a conta existia ou qual operação venceu a concorrência.
+            // Outra requisição alterou o código; manter a resposta pública genérica.
             AppLogger.Warning("Solicitação de recuperação concorrente rejeitada.");
         }
         catch (DbUpdateException)
@@ -226,14 +214,12 @@ public sealed class AuthService(
                 .OrderByDescending(c => c.Id).Take(20).ToListAsync(ct);
             var registro = registros.FirstOrDefault(c => c.UtilizadoEmUtc is null);
             var agora = timeProvider.GetUtcNow();
-            // No instante exato do vencimento ele já é inválido. O registro também
-            // não volta a valer se o cliente reenviar o mesmo código depois do consumo.
+            // O código já é inválido no instante do vencimento e depois do consumo.
             if (registro is null || registro.ExpiraEmUtc <= agora || registro.Tentativas >= MaximoTentativas)
                 throw new RegraNegocioException(400, ErroCodigo);
 
             registro.Tentativas++;
-            // A versão participa do WHERE gerado pelo EF. Dois pedidos que leram a
-            // mesma versão não podem ambos consumi-la nem sobrescrever seu contador.
+            // O token de concorrência impede dois pedidos de consumir a mesma versão.
             registro.Versao = Guid.NewGuid();
             var formatoValido = codigo.Length == 6 && codigo.All(c => c is >= '0' and <= '9');
             var resultado = formatoValido
@@ -249,8 +235,7 @@ public sealed class AuthService(
 
             registro.UtilizadoEmUtc = agora;
             usuario.Senha = passwordHasher.HashPassword(usuario, novaSenha);
-            // Senha e consumo são gravados juntos. Se a versão do código mudou entre
-            // a leitura e o salvamento, a transação do SaveChanges desfaz também a senha.
+            // SaveChanges grava senha e consumo juntos; conflito de versão desfaz ambos.
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
@@ -271,9 +256,7 @@ public sealed class AuthService(
 
     private static string NormalizarEmail(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
-    // O código também é vinculado ao endereço de destino. Se um administrador
-    // alterar o e-mail enquanto o SMTP está enviando, o código destinado ao endereço
-    // antigo não passa a recuperar a conta pelo endereço novo. Não exige coluna extra.
+    // Vincular ao destinatário impede reutilizar o código depois de alterar o e-mail.
     private static string VincularCodigoAoEmail(string email, string codigo) =>
         $"recuperacao:{NormalizarEmail(email)}:{codigo}";
 
@@ -281,19 +264,15 @@ public sealed class AuthService(
     {
         var senhaAnterior = usuario.Senha;
         var novoHash = passwordHasher.HashPassword(usuario, senha);
-        // Calcular o hash pode demorar. Uma recuperação pode ter trocado a senha nesse
-        // intervalo; nesse caso, este login antigo não tem permissão para revertê-la.
-        // A condição e a escrita acontecem no mesmo UPDATE, sem uma janela entre elas.
+        // A condição no UPDATE impede o rehash de sobrescrever uma redefinição concorrente.
         var atualizados = await db.Usuarios
             .Where(u => u.UsuarioId == usuario.UsuarioId && u.Senha == senhaAnterior && u.Ativo)
             .ExecuteUpdateAsync(update => update.SetProperty(u => u.Senha, novoHash), ct);
         if (atualizados != 1)
             return false;
 
-        // ExecuteUpdate não sincroniza o rastreador. Atualizamos somente a propriedade
-        // escrita e seu valor original, para um SaveChanges posterior não reenviar a
-        // credencial antiga. Não recarregamos o usuário: uma senha redefinida logo após
-        // o UPDATE deve invalidar esta sessão, e não virar o marcador deste login.
+        // ExecuteUpdate não sincroniza o rastreador. Atualizar os dois valores evita
+        // regravar a senha antiga. Não recarregar: uma redefinição posterior deve invalidar este login.
         var propriedade = db.Entry(usuario).Property(u => u.Senha);
         propriedade.CurrentValue = novoHash;
         propriedade.OriginalValue = novoHash;
@@ -315,9 +294,7 @@ public sealed class AuthService(
 
     private static bool EhHashIdentity(string valor)
     {
-        // A versão atual do Identity tem este prefixo. Mesmo um valor danificado
-        // continua sendo tratado como hash, sem permitir login usando o próprio hash.
-        // A leitura do cabeçalho binário também reconhece o formato antigo do Identity.
+        // Reconhecer hashes atuais e antigos impede compará-los como senhas legadas.
         if (valor.StartsWith("AQAAAA", StringComparison.Ordinal))
             return true;
         try

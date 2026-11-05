@@ -10,8 +10,6 @@ using BarberShop.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// A Web mantém MVC/Razor e autenticação por cookie. As regras do negócio são as
-// mesmas registradas na API; o site não precisa fazer HTTP para chamar o próprio Core.
 builder.Services.AddControllersWithViews();
 builder.Services.AddBarberShopServices(builder.Configuration);
 
@@ -24,16 +22,13 @@ builder.Services
         options.AccessDeniedPath = "/Account/Login";
         options.Events.OnRedirectToAccessDenied = async context =>
         {
-            // Um cliente já autenticado continua sem permissão de administrador.
-            // Retornar 403 evita tratar falta de permissão como se fosse senha incorreta.
+            // Usuário sem permissão recebe 403, sem redirecionamento para o login.
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             await context.Response.WriteAsync("Acesso negado.");
         };
         options.Events.OnValidatePrincipal = async context =>
         {
-            // O cookie pode continuar no navegador depois de uma mudança na conta.
-            // A conferência no banco impede manter acesso após desativação, troca de
-            // perfil ou redefinição de senha, mesmo que o cookie ainda não tenha expirado.
+            // Revoga cookies após desativação, mudança de perfil ou troca de senha.
             if (!int.TryParse(context.Principal?.FindFirst("UsuarioId")?.Value, out var usuarioId))
             {
                 context.RejectPrincipal();
@@ -51,10 +46,9 @@ builder.Services
         };
     });
 
-// O contexto é criado por requisição e descartado pelo contêiner de dependências.
-// Não há uma instância global de DbContext compartilhada entre todos os usuários.
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("RestrictedConnection")
+        ?? builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.WebHost.UseStaticWebAssets();
 
@@ -64,7 +58,8 @@ var app = builder.Build();
 AppLogger.Init(app.Environment.ContentRootPath);
 
 AppLogger.Info($"Ambiente: {app.Environment.EnvironmentName}");
-var cs = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+var cs = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("RestrictedConnection")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection"));
 AppLogger.Info($"Banco de dados: {cs.DataSource} / {cs.InitialCatalog}");
 
 if (!app.Environment.IsDevelopment())
@@ -81,13 +76,10 @@ else
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
-// Primeiro restaura a identidade do cookie; depois avalia os atributos de acesso.
 app.UseAuthentication();
 app.UseAuthorization();
 
-// A raiz pertence à Home. O atributo Authorize envia o visitante ao login e
-// permite que o usuário autenticado volte à agenda. Uma segunda rota vazia para
-// Login faria o endereço gerado para Home/Index abrir o formulário outra vez.
+// Evita que uma rota vazia de login intercepte o retorno à Home.
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
@@ -96,5 +88,5 @@ AppLogger.Info("=== APLICAÇÃO PRONTA PARA RECEBER REQUISIÇÕES ===");
 
 app.Run();
 
-// A classe parcial permite iniciar a aplicação completa pela factory dos testes.
+// Expõe o ponto de entrada aos testes de integração.
 public partial class Program { }
