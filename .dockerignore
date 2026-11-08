@@ -1,0 +1,10 @@
+**/bin
+**/obj
+.container
+.git
+.vs
+.env
+logs
+mobile
+docs
+*.md
