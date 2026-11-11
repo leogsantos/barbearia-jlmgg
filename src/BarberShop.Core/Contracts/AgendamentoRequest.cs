@@ -23,7 +23,7 @@ public sealed class AgendamentoRequest
     [Required]
     public DateTime DataHora { get; init; }
 
-    // O app pode omitir o contato; o Core usa o cadastro do usuário.
+    // Na criação, o contato omitido vem do perfil; na edição, fica o da reserva.
     [MaxLength(100)]
     public string? NomeCliente { get; init; }
 

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BarberShop.Contracts;
+using BarberShop.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -62,19 +64,95 @@ public sealed class ApiIntegrationContractTests : ApiTestBase
     }
 
     [Fact]
-    public async Task Remarcar_sem_contatos_usa_perfil_sem_alterar_proprietario()
+    public async Task Remarcar_sem_contatos_preserva_Maria_mesmo_apos_mudanca_no_perfil_de_Joao()
     {
         using var owner = await LoginAsync();
-        var created = await CreateAppointmentAsync(owner);
+        await UpdateProfileAsync("João", "11911112222");
+        var request = Appointment();
+        request["nomeCliente"] = "Maria";
+        request["telefoneCliente"] = "11955556666";
+        var created = await CreateAppointmentAsync(owner, request);
         var id = created.GetProperty("agendamentoId").GetInt32();
-        await UpdateProfileAsync("Contato atualizado", "11933334444");
+        await UpdateProfileAsync("João atualizado", "11933334444");
         using var response = await owner.PutAsJsonAsync($"/api/agendamentos/{id}",
             WithoutContacts(FutureLocalDate.AddDays(1)), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await JsonAsync(response);
         Assert.Equal(TestData.ClientId, body.GetProperty("usuarioId").GetInt32());
-        Assert.Equal("Contato atualizado", body.GetProperty("nomeCliente").GetString());
-        Assert.Equal("11933334444", body.GetProperty("telefoneCliente").GetString());
+        Assert.Equal("Maria", body.GetProperty("nomeCliente").GetString());
+        Assert.Equal("11955556666", body.GetProperty("telefoneCliente").GetString());
+        var saved = await Factory.WithDatabaseAsync(db => db.Agendamentos.AsNoTracking().SingleAsync(a => a.AgendamentoId == id));
+        Assert.Equal("Maria", saved.NomeCliente);
+        Assert.Equal("11955556666", saved.TelefoneCliente);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Remarcar_com_contatos_nulos_ou_brancos_preserva_contato_gravado(string? contact)
+    {
+        using var owner = await LoginAsync();
+        var request = Appointment();
+        request["nomeCliente"] = "Maria";
+        request["telefoneCliente"] = "11955556666";
+        var created = await CreateAppointmentAsync(owner, request);
+        var id = created.GetProperty("agendamentoId").GetInt32();
+        var update = Appointment(FutureLocalDate.AddDays(1));
+        update["nomeCliente"] = contact;
+        update["telefoneCliente"] = contact;
+        using var response = await owner.PutAsJsonAsync($"/api/agendamentos/{id}", update, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await JsonAsync(response);
+        Assert.Equal("Maria", body.GetProperty("nomeCliente").GetString());
+        Assert.Equal("11955556666", body.GetProperty("telefoneCliente").GetString());
+    }
+
+    [Theory]
+    [InlineData("nomeCliente")]
+    [InlineData("telefoneCliente")]
+    public async Task Remarcacao_com_um_contato_explicito_preserva_o_outro_da_reserva(string field)
+    {
+        using var owner = await LoginAsync();
+        var request = Appointment();
+        request["nomeCliente"] = "Maria";
+        request["telefoneCliente"] = "11955556666";
+        var created = await CreateAppointmentAsync(owner, request);
+        var id = created.GetProperty("agendamentoId").GetInt32();
+        await UpdateProfileAsync("João atualizado", "11933334444");
+        var update = WithoutContacts(FutureLocalDate.AddDays(1));
+        update[field] = field == "nomeCliente" ? "Maria atualizada" : "11977778888";
+        using var response = await owner.PutAsJsonAsync($"/api/agendamentos/{id}", update, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await JsonAsync(response);
+        Assert.Equal(field == "nomeCliente" ? "Maria atualizada" : "Maria", body.GetProperty("nomeCliente").GetString());
+        Assert.Equal(field == "telefoneCliente" ? "11977778888" : "11955556666", body.GetProperty("telefoneCliente").GetString());
+        var saved = await Factory.WithDatabaseAsync(db => db.Agendamentos.AsNoTracking().SingleAsync(a => a.AgendamentoId == id));
+        Assert.Equal(body.GetProperty("nomeCliente").GetString(), saved.NomeCliente);
+        Assert.Equal(body.GetProperty("telefoneCliente").GetString(), saved.TelefoneCliente);
+    }
+
+    [Fact]
+    public async Task Administrador_ao_remarcar_para_terceiro_preserva_contato_da_reserva()
+    {
+        using var owner = await LoginAsync();
+        var request = Appointment();
+        request["nomeCliente"] = "Maria";
+        request["telefoneCliente"] = "11955556666";
+        var created = await CreateAppointmentAsync(owner, request);
+        var id = created.GetProperty("agendamentoId").GetInt32();
+        var updated = await Factory.WithDatabaseAsync(db => new AgendamentoService(db, Factory.Clock).AtualizarAsync(
+            id, TestData.AdminId, new AgendamentoRequest
+            {
+                ServicoId = 1, BarbeiroId = 1, DataHora = FutureLocalDate.AddDays(1)
+            }, administrador: true, ct: TestContext.Current.CancellationToken));
+        Assert.Equal(TestData.ClientId, updated.UsuarioId);
+        Assert.Equal("Maria", updated.NomeCliente);
+        Assert.Equal("11955556666", updated.TelefoneCliente);
+        var saved = await Factory.WithDatabaseAsync(db => db.Agendamentos.AsNoTracking().SingleAsync(a => a.AgendamentoId == id));
+        Assert.Equal(TestData.ClientId, saved.UsuarioId);
+        Assert.Equal("Maria", saved.NomeCliente);
+        Assert.Equal("11955556666", saved.TelefoneCliente);
     }
 
     [Fact]

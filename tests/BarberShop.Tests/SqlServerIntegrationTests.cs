@@ -97,6 +97,8 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(45m, body.GetProperty("valorTotal").GetDecimal());
         Assert.Equal(user.Nome, body.GetProperty("nomeCliente").GetString());
         Assert.Equal(user.Telefone, body.GetProperty("telefoneCliente").GetString());
+        var reservedName = body.GetProperty("nomeCliente").GetString();
+        var reservedPhone = body.GetProperty("telefoneCliente").GetString();
         using var fetched = await client.GetAsync(created.Headers.Location, ct);
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
         Assert.True(await db.Agendamentos.AsNoTracking().AnyAsync(a => a.AgendamentoId == id && a.UsuarioId == user.UsuarioId, ct));
@@ -106,11 +108,18 @@ public sealed class SqlServerIntegrationTests
         using var past = await client.PostAsJsonAsync("/api/agendamentos", Payload(localNow.AddDays(-1)), ct);
         Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
 
+        user.Nome = "Perfil SQL alterado " + suffix;
+        user.Telefone = "11988887777";
+        await db.SaveChangesAsync(ct);
         using var updated = await client.PutAsJsonAsync($"/api/agendamentos/{id}", Payload(when.AddHours(2)), ct);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         var updatedBody = await updated.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(when.AddHours(2), updatedBody.GetProperty("dataHora").GetDateTime());
-        Assert.Equal(user.Nome, updatedBody.GetProperty("nomeCliente").GetString());
+        Assert.Equal(reservedName, updatedBody.GetProperty("nomeCliente").GetString());
+        Assert.Equal(reservedPhone, updatedBody.GetProperty("telefoneCliente").GetString());
+        var savedAppointment = await db.Agendamentos.AsNoTracking().SingleAsync(a => a.AgendamentoId == id, ct);
+        Assert.Equal(reservedName, savedAppointment.NomeCliente);
+        Assert.Equal(reservedPhone, savedAppointment.TelefoneCliente);
 
         using var stranger = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         var strangerEmail = $"outro-{suffix}@tests.example";

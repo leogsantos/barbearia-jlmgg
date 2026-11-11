@@ -82,7 +82,7 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         => ExecutarMutacaoAsync("criação de agendamento", async () =>
         {
             var usuario = await ValidarUsuarioAtivoAsync(usuarioId, ct);
-            request = CompletarContato(request, usuario);
+            request = CompletarContato(request, usuario.Nome, usuario.Telefone);
             ValidarRequest(request);
             var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
@@ -114,12 +114,12 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
     public Task<AgendamentoResponse> AtualizarAsync(int id, int usuarioId, AgendamentoRequest request, bool administrador = false, CancellationToken ct = default)
         => ExecutarMutacaoAsync("alteração de agendamento", async () =>
         {
-            var usuario = await ValidarUsuarioAtivoAsync(usuarioId, ct);
-            request = CompletarContato(request, usuario);
-            ValidarRequest(request);
-            var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
+            await ValidarUsuarioAtivoAsync(usuarioId, ct);
             var agendamento = await CarregarAgendamentoAsync(id, usuarioId, administrador, ct);
             ValidarAlteracao(agendamento);
+            request = CompletarContato(request, agendamento.NomeCliente, agendamento.TelefoneCliente);
+            ValidarRequest(request);
+            var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
             await ValidarDisponibilidadeAsync(request, servico.DuracaoMinutos, id, ct);
 
@@ -165,19 +165,19 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         return usuario;
     }
 
-    private static AgendamentoRequest CompletarContato(AgendamentoRequest request, Usuario usuario)
+    private static AgendamentoRequest CompletarContato(AgendamentoRequest request, string nomePadrao, string telefonePadrao)
     {
         if (request is null)
             throw new RegraNegocioException(400, "Informe os dados do agendamento.");
 
-        // Mantém contatos explícitos dos fluxos legados; omissões usam o perfil atual.
+        // Na criação, omissões usam o perfil; na edição, preservam o contato da reserva.
         return new AgendamentoRequest
         {
             ServicoId = request.ServicoId,
             BarbeiroId = request.BarbeiroId,
             DataHora = request.DataHora,
-            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? usuario.Nome : request.NomeCliente,
-            TelefoneCliente = string.IsNullOrWhiteSpace(request.TelefoneCliente) ? usuario.Telefone : request.TelefoneCliente,
+            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? nomePadrao : request.NomeCliente,
+            TelefoneCliente = string.IsNullOrWhiteSpace(request.TelefoneCliente) ? telefonePadrao : request.TelefoneCliente,
             Observacoes = request.Observacoes
         };
     }
