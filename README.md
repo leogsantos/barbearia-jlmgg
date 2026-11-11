@@ -116,6 +116,16 @@ Login de demonstração: `admin@barbeariajlmgg.com` / `Admin#Demo123`. Os valore
 
 Versões fixadas: SQL Server `2022-CU27-ubuntu-22.04`, Mailpit `v1.21`, nginx `1.27`, .NET 10 (`global.json`) e Flutter `3.47.8` (o mesmo de `.devcontainer/post-create.sh`; para trocar, mude os dois). Para uma versão exata em vez da última: `TAG=sha-abc1234 docker compose up -d`. Para zerar o banco: `docker compose down -v`.
 
+Para subir e já abrir o app, o site, o Swagger e o Mailpit no navegador, use o script da pasta `deploy` (`.brir.ps1` no PowerShell, `./abrir.sh` no Linux/macOS).
+
+**Testar antes de a primeira imagem ser publicada** (ou mudanças no Dockerfile): construa as imagens com os mesmos nomes que o compose espera, na raiz do repositório. O compose usa a imagem local em vez de baixar.
+
+```bash
+docker build -f src/BarberShop.Api/Dockerfile -t ghcr.io/leogsantos/barbearia-jlmgg/api:latest .
+docker build -f src/BarberShop.Web/Dockerfile -t ghcr.io/leogsantos/barbearia-jlmgg/web:latest .
+docker build -t ghcr.io/leogsantos/barbearia-jlmgg/mobile:latest mobile
+```
+
 O app mobile na web chama `/api` na própria origem (build com `API_URL=/`) e o nginx encaminha para a Api, então não há CORS nem endereço fixo no build.
 
 ### E-mails de teste
