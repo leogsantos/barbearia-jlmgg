@@ -168,6 +168,7 @@ class _DataHoraScreenState extends State<DataHoraScreen> {
   Set<String> _ocupados = {};
   bool _carregandoHorarios = false;
   String? _erro;
+  final _chaveHorarios = GlobalKey();
 
   AgendamentoDraft get d => widget.draft;
 
@@ -218,11 +219,16 @@ class _DataHoraScreenState extends State<DataHoraScreen> {
                 d.hora = null;
               });
               _carregarHorarios();
+              // Os horários ficam abaixo do calendário: leva a tela até eles.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final alvo = _chaveHorarios.currentContext;
+                if (alvo != null) Scrollable.ensureVisible(alvo, duration: const Duration(milliseconds: 300));
+              });
             },
           ),
           if (d.dia != null) ...[
             const SizedBox(height: 16),
-            Text('Horários disponíveis · ${DateFormat("EEEE, dd/MM", 'pt_BR').format(d.dia!)}',
+            Text(key: _chaveHorarios, 'Horários disponíveis · ${DateFormat("EEEE, dd/MM", 'pt_BR').format(d.dia!)}',
                 style: Estilos.corpo(18, peso: FontWeight.w500)),
             const SizedBox(height: 12),
             if (_carregandoHorarios)
@@ -242,7 +248,7 @@ class _DataHoraScreenState extends State<DataHoraScreen> {
           ],
         ]),
         bottomNavigationBar: _barraInferior(BotaoPrimario(
-          'Continuar',
+          d.dia == null ? 'Escolha o dia' : (d.hora == null ? 'Escolha um horário' : 'Continuar'),
           onPressed: d.dataHora == null
               ? null
               : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RevisarScreen(d))),
