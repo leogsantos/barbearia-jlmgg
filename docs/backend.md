@@ -59,20 +59,20 @@ Criação e edição usam o mesmo pedido:
 {
   "servicoId": 1,
   "barbeiroId": 1,
-  "dataHora": "2026-11-10T14:00:00",
-  "nomeCliente": "Cliente de exemplo",
-  "telefoneCliente": "11999999999",
+  "dataHora": "2026-11-20T14:00:00",
   "observacoes": null
 }
 ```
 
-Atualize a data e os IDs antes de testar. `dataHora` é hora local de São Paulo, sem `Z` ou offset. A API rejeita campos JSON desconhecidos. Erros seguem `{ "erro": "mensagem" }`, com 400 para validação, 401 para autenticação, 403 para permissão, 404 para recurso ausente e 409 para conflito. A redefinição exige `email`, `codigo` recebido e `novaSenha`.
+Atualize a data e os IDs antes de testar. Sem `nomeCliente` e `telefoneCliente`, o Core usa o cadastro do usuário autenticado. Os campos continuam disponíveis para os formulários existentes. `dataHora` é hora local de São Paulo, sem `Z` ou offset. A API rejeita campos JSON desconhecidos. Erros seguem `{ "erro": "mensagem" }`, com 400 para validação, 401 para autenticação, 403 para permissão, 404 para recurso ausente e 409 para conflito. A redefinição exige `email`, `codigo` recebido e `novaSenha`.
 
 ## Testes e integração
 
 O [guia dos testes](../tests/BarberShop.Tests/README.md) explica a execução com SQLite isolado, sem exigir SQL Server ou Mailpit. Os registros de [22/10](evidencias/testes.md) e [30/10](evidencias/login-2026-10-30.md) documentam execuções anteriores; não comprovam a integração atual com todas as mudanças da main.
 
-O [contrato do grupo](api.md) contém decisões que ainda precisam ser conciliadas com estes DTOs e respostas. A procedure ainda cria `Pendente`, enquanto o serviço cria `Confirmado`; a trigger usa `GETDATE()` e considera também reservas canceladas no conflito de horário exato. Esses objetos SQL foram preservados para o responsável pelo banco. O JavaScript antigo de recuperação ainda simula o código e não envia `codigo`, portanto o fluxo completo pela interface permanece pendente.
+O [guia do contrato](api.md) aponta para o Swagger como referência das rotas, DTOs e respostas, conforme a decisão da issue #6. A tela de recuperação solicita o e-mail real e envia o código junto com a nova senha; só mostra sucesso após a confirmação do servidor. A etapa intermediária confere o formato de seis dígitos, e o Core valida o valor, a validade e o uso único ao salvar.
+
+O SQL preserva as decisões dos colegas: a procedure cria `Pendente`, o serviço cria `Confirmado`, e a trigger compara datas com `GETDATE()` e considera reservas canceladas no conflito exato. As issues #37 e #38 acompanham o reaproveitamento de horário e o status inicial; a criação do usuário restrito está na #40. O review aprovado do PR #34 registra também a divergência de fuso. Esta entrega não modifica procedures, triggers ou scripts de segurança do banco.
 
 A migration de integração regenera o snapshot com os dois modelos e concede acesso a `PasswordResetCode` ao usuário `barber_app_user`, se ele já existir. A migration original de recuperação continua no histórico para não quebrar bancos que já a aplicaram. Se o usuário restrito for criado depois, seu responsável precisa conceder `SELECT`, `INSERT` e `UPDATE` nessa tabela.
 

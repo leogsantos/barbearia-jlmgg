@@ -4,7 +4,7 @@ Os testes exercitam requisições HTTP reais da aplicação pelo `WebApplication
 
 O fluxo HTTP principal usa o servidor de teste em memória. `LiveServerReviewTests` acrescenta um servidor Kestrel em loopback, com porta escolhida pelo sistema, e outro `HttpClient` que passa pela conexão TCP real. Verifica saúde, rejeição de acesso anônimo, login e criação/consulta de reserva, mantendo SQLite e captura de e-mail isolados.
 
-Cobertura: autenticação e validação JWT, autorização administrativa, cadastro com hash, recuperação de senha, propriedade dos agendamentos, validação de referências/atividade/datas, preço calculado no servidor, conflitos por duração, edição e cancelamento com histórico. Não implementa nem exige os endpoints de catálogo ou Swagger das issues #22/#24.
+Cobertura: autenticação e validação JWT, autorização administrativa, cadastro com hash, recuperação de senha, propriedade dos agendamentos, validação de referências/atividade/datas, preço calculado no servidor, conflitos por duração, edição e cancelamento com histórico. `ApiIntegrationContractTests` também confere os catálogos públicos e o documento Swagger integrado das issues #22/#24, sem alterar essas implementações.
 
 Os arquivos `AuthReviewTests`, `AppointmentReviewTests` e `ApiReviewTests` cobrem as correções da revisão: redefinição durante conversão/rehash de senha, mudança de e-mail durante emissão, consumo concorrente de código, exclusão de conta com histórico, estados da listagem Web e validação decimal em pt-BR/en-US. As intercalações de recuperação são controladas por implementações de teste do hasher; não são uma simulação de carga nem uma prova de bloqueios do SQL Server. `DesignTimeReviewTests` confere os parâmetros recebidos pela fábrica do EF sem abrir conexão.
 
@@ -32,7 +32,19 @@ dotnet ef database update --project src/BarberShop.Core --startup-project src/Ba
 dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj -- --filter-class '*SqlServerIntegrationTests'
 ```
 
-O teste verifica migrations, triggers ativas e índice; faz login e cria uma reserva com `201` e `Location`; rejeita sobreposição e data passada; cancela e consulta o histórico produzido pela trigger. Sem a variável, esse caso fica explicitamente ignorado. Os outros 106 testes continuam independentes de SQL Server.
+O teste verifica migrations, triggers ativas e índice; faz login e cria uma reserva sem enviar nome/telefone, com `201` e `Location`; rejeita sobreposição e data passada; remarca; nega alteração e cancelamento por outro cliente; cancela e consulta o histórico produzido pela trigger. Sem a variável, esse caso fica explicitamente ignorado. Os demais testes continuam independentes de SQL Server.
+
+## Tela de recuperação e controllers Web
+
+`PasswordRecoveryWebTests` confere a página e os limites de solicitação/expiração do código. `ControllerServiceTests` cobre o cancelamento real pela Home, a proteção antifalsificação e a edição de usuários pelo serviço do Core.
+
+O JavaScript da recuperação tem testes com o runner nativo do Node.js, sem instalar pacotes:
+
+```powershell
+node --test tests/password-reset.test.cjs
+```
+
+Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas.
 
 Esse cenário cobre o caminho EF da aplicação. Não declara alinhadas as regras da procedure `sp_CriarAgendamento`, o fuso da trigger ou a reutilização de horário cancelado. O SQL desses objetos permanece com o responsável pelo banco. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
 

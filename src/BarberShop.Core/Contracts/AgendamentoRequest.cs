@@ -23,13 +23,12 @@ public sealed class AgendamentoRequest
     [Required]
     public DateTime DataHora { get; init; }
 
-    [Required(ErrorMessage = "Informe o nome do cliente.")]
+    // O app pode omitir o contato; o Core usa o cadastro do usuário.
     [MaxLength(100)]
-    public string NomeCliente { get; init; } = string.Empty;
+    public string? NomeCliente { get; init; }
 
-    [Required(ErrorMessage = "Informe o telefone do cliente.")]
     [MaxLength(20)]
-    public string TelefoneCliente { get; init; } = string.Empty;
+    public string? TelefoneCliente { get; init; }
 
     // Observações são opcionais. Os limites correspondem ao modelo persistido para
     // devolver um erro de validação compreensível antes de uma falha de gravação.

@@ -39,4 +39,7 @@ public sealed class RedefinirSenhaRequest
 }
 
 // Evita expor credenciais ao serializar a resposta.
-public sealed record UsuarioResponse(int UsuarioId, string Nome, string Email, string TipoUsuario);
+public sealed record UsuarioResponse(int UsuarioId, string Nome, string Email, string TipoUsuario, string Telefone);
+public sealed record LoginResponse(string Token, DateTimeOffset ExpiraEm, UsuarioResponse Usuario);
+public sealed record MensagemResponse(string Mensagem);
+public sealed record ErroResponse(string Erro);
