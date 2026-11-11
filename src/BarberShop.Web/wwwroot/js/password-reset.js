@@ -1,5 +1,6 @@
-// Guarda o e-mail confirmado entre as etapas
+// Guarda o e-mail e o código entre as etapas
 let emailConfirmado = "";
+let codigoDigitado = "";
 
 function forgotShowStep(n) {
   for (let i = 0; i < 4; i++) {
@@ -8,7 +9,8 @@ function forgotShowStep(n) {
   }
 }
 
-// Etapa 0 → chama o servidor para checar se o e-mail existe
+// Etapa 0 → pede ao servidor para enviar o código por e-mail.
+// A resposta é a mesma exista o e-mail ou não (não revela quais contas existem).
 async function sendCode() {
   const email = document.getElementById("forgot-email").value.trim();
   const erro  = document.getElementById("forgot-email-erro");
@@ -21,14 +23,20 @@ async function sendCode() {
     return;
   }
 
-  const resp = await fetch("/Account/VerificarEmail", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email })
-  });
-  const data = await resp.json();
+  let data;
+  try {
+    const resp = await fetch("/Account/SolicitarRedefinicao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    data = await resp.json();
+  } catch {
+    data = { ok: false, erro: "Não foi possível falar com o servidor." };
+  }
 
   if (!data.ok) {
+    erro.textContent   = data.erro || "Não foi possível enviar o código. Tente novamente.";
     erro.style.display = "inline";
     return;
   }
@@ -37,35 +45,43 @@ async function sendCode() {
   forgotShowStep(1);
 }
 
-// Etapa 1 → valida o código fixo 123456 (simula verificação por e-mail)
+// Etapa 1 → confere só o formato (6 dígitos). O servidor valida o código real
+// na etapa 2, junto com a nova senha.
 function verifyCode() {
   const code = document.getElementById("forgot-code").value.trim();
-  const CODIGO_FIXO = "123456";
 
-  if (code !== CODIGO_FIXO) {
-    alert("Código incorreto. Use: 123456");
+  if (!/^\d{6}$/.test(code)) {
+    alert("Digite o código de 6 dígitos enviado por e-mail.");
     return;
   }
 
+  codigoDigitado = code;
   forgotShowStep(2);
 }
 
-// Etapa 2 → envia a nova senha para o servidor salvar no banco
+// Etapa 2 → envia e-mail, código e nova senha; o servidor valida e salva
 async function saveNewPass() {
   const p1 = document.getElementById("new-pass").value;
   const p2 = document.getElementById("new-pass2").value;
   if (p1.length < 8)  { alert("A senha deve ter pelo menos 8 caracteres."); return; }
   if (p1 !== p2)      { alert("As senhas não coincidem."); return; }
 
-  const resp = await fetch("/Account/RedefinirSenha", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: emailConfirmado, novaSenha: p1 })
-  });
-  const data = await resp.json();
+  let data;
+  try {
+    const resp = await fetch("/Account/RedefinirSenha", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailConfirmado, codigo: codigoDigitado, novaSenha: p1 })
+    });
+    data = await resp.json();
+  } catch {
+    data = { ok: false, erro: "Não foi possível falar com o servidor." };
+  }
 
   if (!data.ok) {
     alert("Erro ao salvar: " + data.erro);
+    // Código errado ou vencido: volta para digitar de novo (ou pedir outro).
+    forgotShowStep(1);
     return;
   }
 
