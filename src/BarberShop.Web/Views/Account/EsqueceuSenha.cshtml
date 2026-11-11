@@ -29,23 +29,23 @@
     <div class="auth-sub">Redefinição de acesso</div>
   </div>
 
+  <p id="forgot-status" role="status" aria-live="polite" style="font-size:.85rem;display:none;"></p>
+
   <!-- ── ETAPA 0 — Informar e-mail ── -->
   <div class="step-pane active" id="forgot-step-0">
     <div class="auth-info-box">
       <i class="ti ti-info-circle"></i>
-      <span>Informe o e-mail cadastrado. Enviaremos um código para redefinir sua senha.</span>
+      <span>Informe seu e-mail. Se houver uma conta ativa, enviaremos um código para redefinir sua senha.</span>
     </div>
     <div class="form-group">
-      <label>E-mail Cadastrado</label>
+      <label for="forgot-email">E-mail Cadastrado</label>
       <div class="input-icon-wrap">
         <i class="ti ti-mail inp-icon"></i>
-        <input type="email" id="forgot-email" placeholder="seu@email.com"/>
+        <input type="email" id="forgot-email" placeholder="seu@email.com" maxlength="150" autocomplete="email" required/>
       </div>
-      <span id="forgot-email-erro" style="color:#e53935;font-size:.85rem;display:none;">
-        E-mail não encontrado. Verifique e tente novamente.
-      </span>
+      <span id="forgot-email-erro" role="alert" style="color:#e53935;font-size:.85rem;display:none;"></span>
     </div>
-    <button class="btn-confirm" onclick="sendCode()">
+    <button type="button" data-recovery-action class="btn-confirm" onclick="sendCode()">
       <i class="ti ti-send"></i> ENVIAR CÓDIGO
     </button>
   </div>
@@ -54,32 +54,33 @@
   <div class="step-pane" id="forgot-step-1">
     <div class="auth-info-box">
       <i class="ti ti-mail-opened"></i>
-      <span>Código enviado! Verifique sua caixa de entrada e insira o código de 6 dígitos.</span>
+      <span>Se o e-mail estiver cadastrado, verifique sua caixa de entrada. Informe os seis dígitos; o servidor confirmará o código ao salvar a nova senha.</span>
     </div>
     <div class="form-group">
-      <label>Código de Verificação</label>
+      <label for="forgot-code">Código de Verificação</label>
       <div class="input-icon-wrap">
         <i class="ti ti-keyframe inp-icon"></i>
         <input class="code-input" type="text" id="forgot-code"
-               placeholder="000000" maxlength="6"/>
+               placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code"/>
       </div>
     </div>
-    <button class="btn-confirm" onclick="verifyCode()">
-      <i class="ti ti-check"></i> VERIFICAR
+    <span id="forgot-code-erro" role="alert" style="color:#e53935;font-size:.85rem;display:none;"></span>
+    <button type="button" data-recovery-action class="btn-confirm" onclick="verifyCode()">
+      <i class="ti ti-check"></i> CONTINUAR
     </button>
     <div class="auth-link-row">
       Não recebeu?
-      <span class="auth-link" onclick="sendCode()">Reenviar código</span>
+      <button type="button" data-recovery-action class="auth-link" style="border:0;background:none;font:inherit;padding:0;" onclick="sendCode()">Reenviar código</button>
     </div>
   </div>
 
   <!-- ── ETAPA 2 — Nova senha ── -->
   <div class="step-pane" id="forgot-step-2">
     <div class="form-group">
-      <label>Nova Senha</label>
+      <label for="new-pass">Nova Senha</label>
       <div class="input-icon-wrap">
         <i class="ti ti-lock inp-icon"></i>
-        <input type="password" id="new-pass" placeholder="Mínimo 8 caracteres"
+        <input type="password" id="new-pass" placeholder="Mínimo 8 caracteres" maxlength="128" autocomplete="new-password"
                oninput="checkStrength(this.value)"/>
         <i class="ti ti-eye inp-toggle" onclick="togglePass('new-pass',this)"></i>
       </div>
@@ -91,16 +92,22 @@
       </div>
     </div>
     <div class="form-group">
-      <label>Confirmar Nova Senha</label>
+      <label for="new-pass2">Confirmar Nova Senha</label>
       <div class="input-icon-wrap">
         <i class="ti ti-lock-check inp-icon"></i>
-        <input type="password" id="new-pass2" placeholder="Repita a senha"/>
+        <input type="password" id="new-pass2" placeholder="Repita a senha" maxlength="128" autocomplete="new-password"/>
         <i class="ti ti-eye inp-toggle" onclick="togglePass('new-pass2',this)"></i>
       </div>
     </div>
-    <button class="btn-confirm" onclick="saveNewPass()">
+    <span id="forgot-password-erro" role="alert" style="color:#e53935;font-size:.85rem;display:none;"></span>
+    <button type="button" data-recovery-action class="btn-confirm" onclick="saveNewPass()">
       <i class="ti ti-device-floppy"></i> SALVAR SENHA
     </button>
+    <div class="auth-link-row">
+      <button type="button" data-recovery-action class="auth-link" style="border:0;background:none;font:inherit;padding:0;" onclick="forgotShowStep(1)">Alterar código</button>
+      ·
+      <button type="button" data-recovery-action class="auth-link" style="border:0;background:none;font:inherit;padding:0;" onclick="sendCode()">Reenviar código</button>
+    </div>
   </div>
 
   <!-- ── ETAPA 3 — Sucesso ── -->
