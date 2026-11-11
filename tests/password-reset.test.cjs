@@ -14,6 +14,7 @@ function page(fetchResult = async () => ({ ok: true, json: async () => ({ ok: tr
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       value: '', textContent: '', style: {}, active: id === 'forgot-step-0',
+      focus() { this.focused = true; },
       checkValidity() { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.value); },
       classList: { toggle(name, enabled) { element(id).active = enabled; } }
     });
@@ -173,4 +174,130 @@ test('duplo clique em salvar envia só uma redefinição', async () => {
   release();
   await saving;
   assert.equal(p.element('forgot-step-3').active, true);
+});
+
+for (const step of [1, 2]) {
+  test(`alterar e-mail na etapa ${step} limpa o contexto antes de enviar para o novo endereço`, async () => {
+    const p = page();
+    if (step === 2) await enterCode(p);
+    else await p.context.sendCode();
+    p.element('forgot-code').value = '837291';
+    p.element('new-pass').value = 'SenhaDoPedidoAnterior123!';
+    p.element('new-pass2').value = 'SenhaDoPedidoAnterior123!';
+    for (const id of ['forgot-email-erro', 'forgot-code-erro', 'forgot-password-erro', 'forgot-status']) {
+      p.context.mostrarMensagem(id, 'Mensagem do pedido anterior');
+    }
+
+    p.context.alterarEmail();
+
+    assert.equal(p.element('forgot-step-0').active, true);
+    assert.equal(p.element('forgot-email').value, 'cliente@tests.example');
+    assert.equal(p.element('forgot-email').focused, true);
+    for (const id of ['forgot-code', 'new-pass', 'new-pass2']) assert.equal(p.element(id).value, '');
+    for (const id of ['forgot-email-erro', 'forgot-code-erro', 'forgot-password-erro', 'forgot-status']) {
+      assert.equal(p.element(id).textContent, '');
+      assert.equal(p.element(id).style.display, 'none');
+    }
+    assert.equal(p.element('strength-fill2').style.width, '0%');
+
+    // Mesmo que alguém tente pular a tela, o pedido anterior não é reutilizado.
+    p.element('forgot-code').value = '837291';
+    p.context.verifyCode();
+    p.element('new-pass').value = 'NovaSenhaDeTeste123!';
+    p.element('new-pass2').value = 'NovaSenhaDeTeste123!';
+    await p.context.saveNewPass();
+    assert.equal(p.calls.length, 1);
+    assert.equal(p.element('forgot-step-0').active, true);
+
+    p.element('forgot-email').value = 'corrigido@tests.example';
+    await p.context.sendCode();
+    assert.equal(p.calls[1].body.email, 'corrigido@tests.example');
+    p.element('forgot-code').value = '492837';
+    p.context.verifyCode();
+    p.element('new-pass').value = 'NovaSenhaDeTeste123!';
+    p.element('new-pass2').value = 'NovaSenhaDeTeste123!';
+    await p.context.saveNewPass();
+    assert.equal(p.calls[2].body.email, 'corrigido@tests.example');
+    assert.equal(p.calls[2].body.codigo, '492837');
+    assert.equal(p.element('forgot-step-3').active, true);
+  });
+}
+
+for (const operation of ['sendCode', 'saveNewPass']) {
+  test(`alterar e-mail não interrompe ${operation} em andamento`, async () => {
+    let release;
+    let blockNext = false;
+    const pending = new Promise(resolve => { release = resolve; });
+    const p = page(async () => {
+      if (blockNext) await pending;
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+    await enterCode(p);
+    blockNext = true;
+    const request = p.context[operation]();
+    p.context.alterarEmail();
+    assert.equal(p.element('forgot-step-0').active, false);
+    assert.equal(p.element('forgot-code').value, '837291');
+    assert.equal(p.element('new-pass').value, 'NovaSenhaDeTeste123!');
+    assert.ok(p.buttons.every(button => button.disabled));
+    release();
+    await request;
+    assert.ok(p.buttons.every(button => !button.disabled));
+  });
+}
+
+test('falha no envio depois de alterar e-mail não restaura o pedido antigo', async () => {
+  let failNext = false;
+  const p = page(async () => {
+    if (failNext) throw new Error('offline');
+    return { ok: true, json: async () => ({ ok: true }) };
+  });
+  await enterCode(p);
+  p.context.alterarEmail();
+  p.element('forgot-email').value = 'corrigido@tests.example';
+  failNext = true;
+  await p.context.sendCode();
+  p.element('forgot-code').value = '837291';
+  p.context.verifyCode();
+  p.element('new-pass').value = 'NovaSenhaDeTeste123!';
+  p.element('new-pass2').value = 'NovaSenhaDeTeste123!';
+  await p.context.saveNewPass();
+  assert.equal(p.calls.length, 2);
+  assert.equal(p.calls[1].body.email, 'corrigido@tests.example');
+  assert.equal(p.element('forgot-step-0').active, true);
+  assert.ok(p.buttons.every(button => !button.disabled));
+});
+
+test('alterar o campo durante o primeiro envio não troca o contexto nem impede o reenvio', async () => {
+  let release;
+  let firstRequest = true;
+  const pending = new Promise(resolve => { release = resolve; });
+  const p = page(async () => {
+    if (firstRequest) {
+      firstRequest = false;
+      await pending;
+    }
+    return { ok: true, json: async () => ({ ok: true }) };
+  });
+  const sending = p.context.sendCode();
+  assert.equal(p.element('forgot-email').disabled, true);
+  // Simula autofill/script alterando o valor, mesmo com o campo bloqueado na UI.
+  p.element('forgot-email').value = '';
+  release();
+  await sending;
+  assert.equal(p.element('forgot-email').disabled, false);
+  assert.equal(p.element('forgot-step-1').active, true);
+
+  await p.context.sendCode();
+  assert.equal(p.calls.length, 2);
+  assert.equal(p.calls[1].body.email, 'cliente@tests.example');
+  assert.equal(p.element('forgot-step-1').active, true);
+
+  p.context.alterarEmail();
+  assert.equal(p.element('forgot-step-0').active, true);
+  p.element('forgot-email').value = 'corrigido@tests.example';
+  await p.context.sendCode();
+  assert.equal(p.calls.length, 3);
+  assert.equal(p.calls[2].body.email, 'corrigido@tests.example');
+  assert.equal(p.element('forgot-email').disabled, false);
 });

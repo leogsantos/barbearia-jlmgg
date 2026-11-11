@@ -97,11 +97,6 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
         }
     }
 
-    // Preserva a rota da interface antiga com a recuperação real do servidor.
-    [AllowAnonymous, HttpPost]
-    public Task<IActionResult> VerificarEmail([FromBody] JsonElement body, CancellationToken ct) =>
-        SolicitarRedefinicao(body, ct);
-
     [AllowAnonymous, HttpPost]
     public async Task<IActionResult> SolicitarRedefinicao([FromBody] JsonElement body, CancellationToken ct)
     {

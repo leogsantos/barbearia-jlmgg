@@ -18,6 +18,7 @@ function mostrarMensagem(id, mensagem) {
 
 function bloquearAcoes(bloqueado) {
   pedidoEmAndamento = bloqueado;
+  document.getElementById("forgot-email").disabled = bloqueado;
   document.querySelectorAll("[data-recovery-action]").forEach(botao => {
     botao.disabled = bloqueado;
   });
@@ -31,6 +32,18 @@ function limparCredenciais() {
   checkStrength("");
 }
 
+function alterarEmail() {
+  if (pedidoEmAndamento) return;
+  // Reenvio continua usando o destinatário do pedido anterior. Só esta ação
+  // encerra esse contexto; o novo endereço só passa a valer após outro envio.
+  emailSolicitado = "";
+  limparCredenciais();
+  ["forgot-email-erro", "forgot-code-erro", "forgot-password-erro", "forgot-status"]
+    .forEach(id => mostrarMensagem(id, ""));
+  forgotShowStep(0);
+  document.getElementById("forgot-email").focus();
+}
+
 // O servidor envia o código e devolve uma mensagem genérica, inclusive para conta
 // ausente ou pedido limitado. A tela nunca interpreta esse retorno como conta encontrada.
 async function sendCode() {
@@ -41,7 +54,9 @@ async function sendCode() {
   mostrarMensagem("forgot-code-erro", "");
   mostrarMensagem("forgot-password-erro", "");
   mostrarMensagem("forgot-status", "");
-  if (!email || email.length > 150 || !campoEmail.checkValidity()) {
+  // O reenvio usa o destinatário já validado. Um autofill ou alteração do campo
+  // oculto não pode misturar a validação de outro endereço com esse contexto.
+  if (!emailSolicitado && (!email || email.length > 150 || !campoEmail.checkValidity())) {
     forgotShowStep(0);
     mostrarMensagem("forgot-email-erro", "Informe um e-mail válido.");
     return;

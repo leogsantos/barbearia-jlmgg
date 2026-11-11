@@ -20,6 +20,8 @@ public sealed class PasswordRecoveryWebTests
         Assert.Contains("CONTINUAR", html);
         Assert.Contains("servidor confirmar", html);
         Assert.Contains("id=\"forgot-password-erro\"", html);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html,
+            "<button[^>]*data-recovery-action[^>]*onclick=\"alterarEmail\\(\\)\"[^>]*>Alterar e-mail</button>").Count);
         Assert.DoesNotContain("E-mail não encontrado", html);
         Assert.DoesNotContain("Código enviado!", html);
     }

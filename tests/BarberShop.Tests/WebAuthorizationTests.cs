@@ -127,8 +127,8 @@ public sealed class WebAuthorizationTests
         await factory.InitializeDatabaseAsync();
         using var browser = factory.CreateBrowser();
         await LoginAsync(browser, TestData.ClientEmail);
-        var known = await browser.PostAsJsonAsync("/Account/VerificarEmail", new { email = TestData.ClientEmail });
-        var unknown = await browser.PostAsJsonAsync("/Account/VerificarEmail", new { email = "ausente@tests.example" });
+        var known = await browser.PostAsJsonAsync("/Account/SolicitarRedefinicao", new { email = TestData.ClientEmail });
+        var unknown = await browser.PostAsJsonAsync("/Account/SolicitarRedefinicao", new { email = "ausente@tests.example" });
         Assert.Equal(HttpStatusCode.OK, known.StatusCode);
         Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
         var genericResponse = await known.Content.ReadAsStringAsync();
