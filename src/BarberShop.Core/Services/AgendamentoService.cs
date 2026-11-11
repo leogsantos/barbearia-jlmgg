@@ -81,8 +81,9 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
     public Task<AgendamentoResponse> CriarAsync(int usuarioId, AgendamentoRequest request, CancellationToken ct = default)
         => ExecutarMutacaoAsync("criação de agendamento", async () =>
         {
+            var usuario = await ValidarUsuarioAtivoAsync(usuarioId, ct);
+            request = CompletarContato(request, usuario.Nome, usuario.Telefone);
             ValidarRequest(request);
-            await ValidarUsuarioAtivoAsync(usuarioId, ct);
             var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
             await ValidarDisponibilidadeAsync(request, servico.DuracaoMinutos, null, ct);
@@ -99,8 +100,8 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
                 DataHora = request.DataHora,
                 Status = "Confirmado",
                 ValorTotal = servico.Preco,
-                NomeCliente = request.NomeCliente.Trim(),
-                TelefoneCliente = request.TelefoneCliente.Trim(),
+                NomeCliente = request.NomeCliente!.Trim(),
+                TelefoneCliente = request.TelefoneCliente!.Trim(),
                 Observacoes = request.Observacoes?.Trim(),
                 DataCriacao = AgoraLocal()
             };
@@ -113,11 +114,12 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
     public Task<AgendamentoResponse> AtualizarAsync(int id, int usuarioId, AgendamentoRequest request, bool administrador = false, CancellationToken ct = default)
         => ExecutarMutacaoAsync("alteração de agendamento", async () =>
         {
-            ValidarRequest(request);
             await ValidarUsuarioAtivoAsync(usuarioId, ct);
-            var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
             var agendamento = await CarregarAgendamentoAsync(id, usuarioId, administrador, ct);
             ValidarAlteracao(agendamento);
+            request = CompletarContato(request, agendamento.NomeCliente, agendamento.TelefoneCliente);
+            ValidarRequest(request);
+            var barbeiro = await CarregarBarbeiroAtivoAsync(request.BarbeiroId, ct);
             var servico = await CarregarServicoAtivoAsync(request.ServicoId, ct);
             await ValidarDisponibilidadeAsync(request, servico.DuracaoMinutos, id, ct);
 
@@ -129,8 +131,8 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
             agendamento.DataHora = request.DataHora;
             agendamento.Status = "Confirmado";
             agendamento.ValorTotal = servico.Preco;
-            agendamento.NomeCliente = request.NomeCliente.Trim();
-            agendamento.TelefoneCliente = request.TelefoneCliente.Trim();
+            agendamento.NomeCliente = request.NomeCliente!.Trim();
+            agendamento.TelefoneCliente = request.TelefoneCliente!.Trim();
             agendamento.Observacoes = request.Observacoes?.Trim();
 
             await context.SaveChangesAsync(ct);
@@ -154,10 +156,30 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         }, ct);
     }
 
-    private async Task ValidarUsuarioAtivoAsync(int usuarioId, CancellationToken ct)
+    private async Task<Usuario> ValidarUsuarioAtivoAsync(int usuarioId, CancellationToken ct)
     {
-        if (usuarioId <= 0 || !await context.Usuarios.AsNoTracking().AnyAsync(u => u.UsuarioId == usuarioId && u.Ativo, ct))
+        var usuario = await context.Usuarios.AsNoTracking()
+            .SingleOrDefaultAsync(u => u.UsuarioId == usuarioId && u.Ativo, ct);
+        if (usuario is null)
             throw new RegraNegocioException(403, "O usuário não está ativo ou não tem acesso a esta operação.");
+        return usuario;
+    }
+
+    private static AgendamentoRequest CompletarContato(AgendamentoRequest request, string nomePadrao, string telefonePadrao)
+    {
+        if (request is null)
+            throw new RegraNegocioException(400, "Informe os dados do agendamento.");
+
+        // Na criação, omissões usam o perfil; na edição, preservam o contato da reserva.
+        return new AgendamentoRequest
+        {
+            ServicoId = request.ServicoId,
+            BarbeiroId = request.BarbeiroId,
+            DataHora = request.DataHora,
+            NomeCliente = string.IsNullOrWhiteSpace(request.NomeCliente) ? nomePadrao : request.NomeCliente,
+            TelefoneCliente = string.IsNullOrWhiteSpace(request.TelefoneCliente) ? telefonePadrao : request.TelefoneCliente,
+            Observacoes = request.Observacoes
+        };
     }
 
     private async Task<Agendamento> CarregarAgendamentoAsync(int id, int usuarioId, bool administrador, CancellationToken ct, bool rastrear = true)
@@ -219,6 +241,9 @@ public sealed class AgendamentoService(AppDbContext context, TimeProvider timePr
         // Validar aqui também protege chamadas da Web e outros consumidores sem ApiController.
         if (!Validator.TryValidateObject(request, new ValidationContext(request), erros, validateAllProperties: true))
             throw new RegraNegocioException(400, string.Join(" ", erros.Select(e => e.ErrorMessage)));
+
+        if (string.IsNullOrWhiteSpace(request.NomeCliente) || string.IsNullOrWhiteSpace(request.TelefoneCliente))
+            throw new RegraNegocioException(400, "Complete o nome e o telefone no cadastro ou no agendamento.");
 
         // Hora local de São Paulo, sem offset: não converter conforme o fuso do servidor.
         if (request.DataHora.Kind != DateTimeKind.Unspecified)

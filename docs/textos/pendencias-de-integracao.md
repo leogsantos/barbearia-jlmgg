@@ -1,21 +1,15 @@
-# Pendências para integrar os textos das etapas 4 e 6
+# Integração das etapas 4 e 6
 
-Registro de apoio editorial e técnico, separado do conteúdo acadêmico. Situação em 22/10/2026.
+Atualizado em 11/11/2026, após o merge do PR #34. Os textos das issues #27 e #29 foram aprovados pelo grupo. Este arquivo serve de apoio à montagem final do trabalho.
 
-| Item | Responsabilidade | Evidência ou decisão pendente |
-| --- | --- | --- |
-| Contrato HTTP e `docs/api.md` — #6 | Leo e revisão conjunta com consumidores | As rotas, DTOs e erros descritos na etapa 4 refletem o código desta implementação. O contrato consolidado ainda precisa ser recebido e revisado; não foi considerado aprovado. Conferir especialmente nomes JSON, métodos, autorização, respostas 201/204, horário local de São Paulo e rejeição de propriedades desconhecidas. |
-| Catálogos — #22 | Leo | Integrar os endpoints de serviços, categorias e barbeiros e conferir seus DTOs com o consumidor. O texto não apresenta esses endpoints como entregues nesta implementação. Os métodos legados de listagem da Web continuam restritos à interface existente. |
-| OpenAPI e Swagger — #24 | Leo | Receber configuração do documento, interface e autenticação bearer; conferir as rotas efetivas. `AddEndpointsApiExplorer` sozinho não fornece uma interface Swagger. Não há captura real de Swagger produzida como evidência desta etapa. |
-| Seed de desenvolvimento — #25 | Leo | Receber e validar o seed C# previsto, com usuários de desenvolvimento e hashes. Os dados isolados da suíte pertencem aos testes e não substituem o seed do colega. A conversão oportunista do legado depende de login válido e não significa que todas as contas existentes já foram convertidas. |
-| Aplicação consumidora mobile | Colega responsável pelo mobile | Validar o consumo do contrato consolidado, armazenamento e envio do token, tratamento dos erros e datas. A existência da API não comprova execução ou integração do aplicativo mobile. |
-| Hospedagem em nuvem | Responsável pela implantação | Conferir configuração externa, TLS, acesso ao banco e SMTP no ambiente escolhido. Nenhuma implantação em nuvem é afirmada pelos textos. |
-| Evidências visuais | Integração com os colegas das respectivas entregas | Capturar somente telas reais do Swagger e das interfaces efetivamente executadas. As figuras presentes nos textos são diagramas técnicos elaborados a partir do código, sem substituir prints de funcionamento. |
-| SMTP/Mailpit e SQL Server reais | Validação conjunta do ambiente | O cliente SMTP real foi exercitado contra um capturador local em loopback, sem Mailpit. A suíte também verificou ausência de alterações de modelo pendentes e geração de script de migrações idempotente sem abrir conexão SQL Server. Falta validar entrega ao Mailpit/servidor externo, execução das migrações, collation e bloqueios/concorrência no SQL Server real. Não estender a evidência do ambiente de testes a esses cenários. |
-| Formatação e paginação | Montagem do relatório final | Os arquivos são textos Markdown, com aproximadamente 650 palavras por etapa. Arial 12 e espaçamento 1,5 devem ser aplicados no editor da entrega; figuras, margens e referências alteram a paginação. Não há garantia de duas páginas por arquivo. |
+| Item | Situação |
+| --- | --- |
+| Contrato HTTP | O [guia da API](../api.md) aponta para o Swagger, conforme a transição prevista na #6. O responsável pelo mobile deve conferir o consumo das respostas documentadas. |
+| Catálogos e Swagger | As entregas #22 e #24 estão integradas à main. A API publica os catálogos e permite autorizar chamadas com JWT no Swagger. |
+| Seed | A inicialização de desenvolvimento usa o seed C# do grupo. A senha do Admin vem de configuração externa e é armazenada com hash. |
+| Recuperação pela Web | A tela solicita código por e-mail e envia `email`, `codigo` e `novaSenha` ao Core. A confirmação final ocorre no servidor. |
+| SQL do grupo | As divergências de status inicial, fuso e reaproveitamento de horário cancelado permanecem com o responsável pelo banco, conforme o review aprovado do PR #34. As issues #37 e #38 tratam do horário e do status; a #40 trata da criação do usuário restrito. |
+| Aplicativo e hospedagem | A entrega de Guilherme não altera Flutter nem realiza implantação. A existência da API não substitui a validação do aplicativo e do ambiente de hospedagem pelos responsáveis. |
+| Documento final | Incorporar os textos, diagramas e capturas reais no documento do grupo. A paginação depende das margens, fontes e espaçamento escolhidos na montagem. |
 
-## Evidência de execução recebida
-
-A execução de 22/10 aprovou 100 testes; a de 30/10 aprovou 106 após os seis cenários de navegação do login. Os resumos estão em [testes.md](../evidencias/testes.md) e [login-2026-10-30.md](../evidencias/login-2026-10-30.md). Relatórios TRX são saídas locais. Essas execuções anteriores usam SQLite e não comprovam a integração com as triggers e procedures acrescentadas à main em novembro.
-
-As etapas 4 e 6 podem ser incorporadas às seções correspondentes do relatório após a conferência do contrato e das evidências. Os textos representam a parcela técnica redigida; a entrega acadêmica de #29 ainda depende dos prints e da revisão conjunta. Não incluir este arquivo de pendências como desenvolvimento acadêmico nem transformar ações futuras em resultados realizados.
+As evidências de testes ficam em [docs/evidencias](../evidencias). Os resumos de outubro descrevem o estado daquela data; os relatórios TRX gerados continuam fora do Git.

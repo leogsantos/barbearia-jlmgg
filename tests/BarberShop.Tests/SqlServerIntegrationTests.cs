@@ -83,7 +83,7 @@ public sealed class SqlServerIntegrationTests
         object Payload(DateTime date) => new
         {
             servicoId = service.ServicoId, barbeiroId = barber.BarbeiroId, dataHora = date,
-            nomeCliente = "Cliente SQL de teste", telefoneCliente = "11999999999", observacoes = "Integração PR34"
+            observacoes = "Integração das issues de Guilherme"
         };
 
         using var created = await client.PostAsJsonAsync("/api/agendamentos", Payload(when), ct);
@@ -95,6 +95,10 @@ public sealed class SqlServerIntegrationTests
         Assert.EndsWith($"/api/agendamentos/{id}", created.Headers.Location.ToString());
         Assert.Equal("Confirmado", body.GetProperty("status").GetString());
         Assert.Equal(45m, body.GetProperty("valorTotal").GetDecimal());
+        Assert.Equal(user.Nome, body.GetProperty("nomeCliente").GetString());
+        Assert.Equal(user.Telefone, body.GetProperty("telefoneCliente").GetString());
+        var reservedName = body.GetProperty("nomeCliente").GetString();
+        var reservedPhone = body.GetProperty("telefoneCliente").GetString();
         using var fetched = await client.GetAsync(created.Headers.Location, ct);
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
         Assert.True(await db.Agendamentos.AsNoTracking().AnyAsync(a => a.AgendamentoId == id && a.UsuarioId == user.UsuarioId, ct));
@@ -103,6 +107,36 @@ public sealed class SqlServerIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
         using var past = await client.PostAsJsonAsync("/api/agendamentos", Payload(localNow.AddDays(-1)), ct);
         Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
+
+        user.Nome = "Perfil SQL alterado " + suffix;
+        user.Telefone = "11988887777";
+        await db.SaveChangesAsync(ct);
+        using var updated = await client.PutAsJsonAsync($"/api/agendamentos/{id}", Payload(when.AddHours(2)), ct);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var updatedBody = await updated.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(when.AddHours(2), updatedBody.GetProperty("dataHora").GetDateTime());
+        Assert.Equal(reservedName, updatedBody.GetProperty("nomeCliente").GetString());
+        Assert.Equal(reservedPhone, updatedBody.GetProperty("telefoneCliente").GetString());
+        var savedAppointment = await db.Agendamentos.AsNoTracking().SingleAsync(a => a.AgendamentoId == id, ct);
+        Assert.Equal(reservedName, savedAppointment.NomeCliente);
+        Assert.Equal(reservedPhone, savedAppointment.TelefoneCliente);
+
+        using var stranger = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        var strangerEmail = $"outro-{suffix}@tests.example";
+        using var registered = await stranger.PostAsJsonAsync("/api/auth/cadastro", new
+        {
+            nome = "Outro cliente SQL", email = strangerEmail, telefone = "11999999999", senha = TestData.Password
+        }, ct);
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        using var strangerLogin = await stranger.PostAsJsonAsync("/api/auth/login", new { email = strangerEmail, senha = TestData.Password }, ct);
+        Assert.Equal(HttpStatusCode.OK, strangerLogin.StatusCode);
+        var strangerBody = await strangerLogin.Content.ReadFromJsonAsync<JsonElement>(ct);
+        stranger.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", strangerBody.GetProperty("token").GetString());
+        using var foreignUpdate = await stranger.PutAsJsonAsync($"/api/agendamentos/{id}", Payload(when.AddHours(3)), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, foreignUpdate.StatusCode);
+        using var foreignCancel = await stranger.PostAsync($"/api/agendamentos/{id}/cancelar", null, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, foreignCancel.StatusCode);
+
         using var canceled = await client.PostAsync($"/api/agendamentos/{id}/cancelar", null, ct);
         Assert.Equal(HttpStatusCode.NoContent, canceled.StatusCode);
         Assert.True(await db.Agendamentos.AsNoTracking().AnyAsync(a => a.AgendamentoId == id && a.Status == "Cancelado", ct));

@@ -1,5 +1,7 @@
-// Guarda o e-mail confirmado entre as etapas
-let emailConfirmado = "";
+// Guardamos o pedido em andamento, sem confirmar no navegador que a conta existe.
+let emailSolicitado = "";
+let codigoInformado = "";
+let pedidoEmAndamento = false;
 
 function forgotShowStep(n) {
   for (let i = 0; i < 4; i++) {
@@ -8,68 +10,141 @@ function forgotShowStep(n) {
   }
 }
 
-// Etapa 0 → chama o servidor para checar se o e-mail existe
-async function sendCode() {
-  const email = document.getElementById("forgot-email").value.trim();
-  const erro  = document.getElementById("forgot-email-erro");
-
-  erro.style.display = "none";
-
-  if (!email) {
-    erro.textContent   = "Informe seu e-mail cadastrado.";
-    erro.style.display = "inline";
-    return;
-  }
-
-  const resp = await fetch("/Account/VerificarEmail", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email })
-  });
-  const data = await resp.json();
-
-  if (!data.ok) {
-    erro.style.display = "inline";
-    return;
-  }
-
-  emailConfirmado = email;
-  forgotShowStep(1);
+function mostrarMensagem(id, mensagem) {
+  const elemento = document.getElementById(id);
+  elemento.textContent = mensagem;
+  elemento.style.display = mensagem ? "block" : "none";
 }
 
-// Etapa 1 → valida o código fixo 123456 (simula verificação por e-mail)
-function verifyCode() {
-  const code = document.getElementById("forgot-code").value.trim();
-  const CODIGO_FIXO = "123456";
+function bloquearAcoes(bloqueado) {
+  pedidoEmAndamento = bloqueado;
+  document.getElementById("forgot-email").disabled = bloqueado;
+  document.querySelectorAll("[data-recovery-action]").forEach(botao => {
+    botao.disabled = bloqueado;
+  });
+}
 
-  if (code !== CODIGO_FIXO) {
-    alert("Código incorreto. Use: 123456");
+function limparCredenciais() {
+  codigoInformado = "";
+  document.getElementById("forgot-code").value = "";
+  document.getElementById("new-pass").value = "";
+  document.getElementById("new-pass2").value = "";
+  checkStrength("");
+}
+
+function alterarEmail() {
+  if (pedidoEmAndamento) return;
+  // Reenvio continua usando o destinatário do pedido anterior. Só esta ação
+  // encerra esse contexto; o novo endereço só passa a valer após outro envio.
+  emailSolicitado = "";
+  limparCredenciais();
+  ["forgot-email-erro", "forgot-code-erro", "forgot-password-erro", "forgot-status"]
+    .forEach(id => mostrarMensagem(id, ""));
+  forgotShowStep(0);
+  document.getElementById("forgot-email").focus();
+}
+
+// O servidor envia o código e devolve uma mensagem genérica, inclusive para conta
+// ausente ou pedido limitado. A tela nunca interpreta esse retorno como conta encontrada.
+async function sendCode() {
+  if (pedidoEmAndamento) return;
+  const campoEmail = document.getElementById("forgot-email");
+  const email = emailSolicitado || campoEmail.value.trim();
+  mostrarMensagem("forgot-email-erro", "");
+  mostrarMensagem("forgot-code-erro", "");
+  mostrarMensagem("forgot-password-erro", "");
+  mostrarMensagem("forgot-status", "");
+  // O reenvio usa o destinatário já validado. Um autofill ou alteração do campo
+  // oculto não pode misturar a validação de outro endereço com esse contexto.
+  if (!emailSolicitado && (!email || email.length > 150 || !campoEmail.checkValidity())) {
+    forgotShowStep(0);
+    mostrarMensagem("forgot-email-erro", "Informe um e-mail válido.");
     return;
   }
 
+  bloquearAcoes(true);
+  try {
+    const resp = await fetch("/Account/SolicitarRedefinicao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok !== true) {
+      mostrarMensagem("forgot-status", "Não foi possível solicitar o código. Tente novamente.");
+      return;
+    }
+    emailSolicitado = email;
+    limparCredenciais();
+    mostrarMensagem("forgot-status", "Se houver uma conta ativa para este e-mail, enviaremos as instruções de recuperação. O código vale por 15 minutos. Aguarde ao menos um minuto antes de reenviar.");
+    forgotShowStep(1);
+  } catch {
+    mostrarMensagem("forgot-status", "Não foi possível conectar ao servidor. Tente novamente.");
+  } finally {
+    bloquearAcoes(false);
+  }
+}
+
+// Esta etapa confere só o formato. Valor, validade e uso único são conferidos
+// no servidor ao enviar o código junto com a nova senha; não existe código fixo.
+function verifyCode() {
+  if (pedidoEmAndamento) return;
+  const code = document.getElementById("forgot-code").value.trim();
+  mostrarMensagem("forgot-code-erro", "");
+  if (!emailSolicitado) {
+    forgotShowStep(0);
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    mostrarMensagem("forgot-code-erro", "Informe os seis dígitos recebidos por e-mail.");
+    return;
+  }
+  codigoInformado = code;
+  mostrarMensagem("forgot-password-erro", "");
   forgotShowStep(2);
 }
 
-// Etapa 2 → envia a nova senha para o servidor salvar no banco
 async function saveNewPass() {
+  if (pedidoEmAndamento) return;
+  mostrarMensagem("forgot-password-erro", "");
   const p1 = document.getElementById("new-pass").value;
   const p2 = document.getElementById("new-pass2").value;
-  if (p1.length < 8)  { alert("A senha deve ter pelo menos 8 caracteres."); return; }
-  if (p1 !== p2)      { alert("As senhas não coincidem."); return; }
-
-  const resp = await fetch("/Account/RedefinirSenha", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: emailConfirmado, novaSenha: p1 })
-  });
-  const data = await resp.json();
-
-  if (!data.ok) {
-    alert("Erro ao salvar: " + data.erro);
+  if (!emailSolicitado || !/^\d{6}$/.test(codigoInformado)) {
+    forgotShowStep(emailSolicitado ? 1 : 0);
     return;
   }
-
-  forgotShowStep(3);
+  if (p1.trim().length === 0 || p1.length < 8 || p1.length > 128) {
+    mostrarMensagem("forgot-password-erro", "A senha deve conter entre 8 e 128 caracteres.");
+    return;
+  }
+  if (p1 !== p2) {
+    mostrarMensagem("forgot-password-erro", "As senhas não coincidem.");
+    return;
+  }
+  bloquearAcoes(true);
+  try {
+    const resp = await fetch("/Account/RedefinirSenha", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailSolicitado, codigo: codigoInformado, novaSenha: p1 })
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok !== true) {
+      mostrarMensagem("forgot-password-erro", typeof data.erro === "string"
+        ? data.erro : "Não foi possível redefinir a senha. Tente novamente.");
+      return;
+    }
+    // Só exibimos sucesso depois da confirmação do servidor e retiramos os valores
+    // dos campos. O código já consumido não fica guardado para outra tentativa na tela.
+    limparCredenciais();
+    emailSolicitado = "";
+    mostrarMensagem("forgot-status", "");
+    forgotShowStep(3);
+  } catch {
+    mostrarMensagem("forgot-password-erro", "Não foi possível conectar ao servidor. Tente novamente.");
+  } finally {
+    bloquearAcoes(false);
+  }
 }
 
 function togglePass(id, icon) {

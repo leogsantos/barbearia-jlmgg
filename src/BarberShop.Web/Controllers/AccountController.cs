@@ -97,11 +97,6 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
         }
     }
 
-    // Preserva a rota da interface antiga com a recuperação real do servidor.
-    [AllowAnonymous, HttpPost]
-    public Task<IActionResult> VerificarEmail([FromBody] JsonElement body, CancellationToken ct) =>
-        SolicitarRedefinicao(body, ct);
-
     [AllowAnonymous, HttpPost]
     public async Task<IActionResult> SolicitarRedefinicao([FromBody] JsonElement body, CancellationToken ct)
     {
@@ -126,7 +121,7 @@ public class AccountController(AppDbContext db, IAuthService authService) : Cont
     {
         try
         {
-            // O serviço exige o código enviado por e-mail, mesmo quando a interface o simula.
+            // O serviço confere o código enviado por e-mail antes de trocar a senha.
             await authService.RedefinirSenhaAsync(LerTexto(body, "email"), LerTexto(body, "codigo"),
                 LerTexto(body, "novaSenha"), ct);
             return Json(new { ok = true });

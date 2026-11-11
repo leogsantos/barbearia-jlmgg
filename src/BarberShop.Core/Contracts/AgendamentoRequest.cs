@@ -23,13 +23,12 @@ public sealed class AgendamentoRequest
     [Required]
     public DateTime DataHora { get; init; }
 
-    [Required(ErrorMessage = "Informe o nome do cliente.")]
+    // Na criação, o contato omitido vem do perfil; na edição, fica o da reserva.
     [MaxLength(100)]
-    public string NomeCliente { get; init; } = string.Empty;
+    public string? NomeCliente { get; init; }
 
-    [Required(ErrorMessage = "Informe o telefone do cliente.")]
     [MaxLength(20)]
-    public string TelefoneCliente { get; init; } = string.Empty;
+    public string? TelefoneCliente { get; init; }
 
     // Observações são opcionais. Os limites correspondem ao modelo persistido para
     // devolver um erro de validação compreensível antes de uma falha de gravação.
