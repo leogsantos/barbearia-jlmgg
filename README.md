@@ -68,6 +68,28 @@ As credenciais do administrador são lidas das configurações da aplicação ou
 - **E-mail:** `admin@barbeariajlmgg.com` (configurável via `AdminSettings:Email`)
 - **Senha:** Configure com user-secrets (`dotnet user-secrets set "AdminSettings:Password" "<senha>" --project src/BarberShop.Api`) ou pela variável de ambiente `AdminSettings__Password`.
 
+### Subir tudo em container (API + site)
+
+Pré-requisito: `.env` criado (`cp .env.example .env`) e o Docker Desktop aberto. Para este modo, preencha também no `.env`:
+
+- `Jwt__Key`: chave aleatória com 32 caracteres ou mais (a Api não sobe sem ela);
+- `AdminSettings__Password`: senha do admin criado pelo seed.
+
+Quem usa só `db` e `mail` não precisa dessas duas.
+
+```bash
+docker compose --profile deploy up --build
+```
+
+A primeira vez demora (baixa as imagens do .NET). Quando os logs pararem de correr:
+
+- Site: http://localhost:5173
+- API (Swagger): http://localhost:5174/swagger
+- Saúde da API: http://localhost:5174/health
+- E-mails (Mailpit): http://localhost:8025
+
+Para desligar: `docker compose --profile deploy down`. O `docker compose up` do dia a dia continua subindo só `db` e `mail`.
+
 ### E-mails de teste
 
 O Mailpit expõe a interface web em http://localhost:8025 — é onde caem os e-mails do fluxo de "esqueci minha senha".
