@@ -59,6 +59,9 @@ class MockRepository implements BarbershopRepository {
   }
 
   @override
+  void sair() {}
+
+  @override
   Future<Usuario> login(String email, String senha) => _api(() {
         if (email.trim().isEmpty || senha.length < 4) {
           throw const ApiException('E-mail ou senha incorretos. Confira os dados e tente de novo.');

@@ -1,6 +1,6 @@
 # Contrato da API — BarberShop
 
-Contrato **inicial** (issue #6). Quando o Swagger estiver funcionando (#24), ele passa a ser a referência e este arquivo ganha só um link para ele.
+Contrato (issue #6), alinhado ao código real da API na `main`. Quando o Swagger estiver funcionando (#24), ele passa a ser a referência e este arquivo ganha só um link para ele.
 
 - Base em desenvolvimento: `http://localhost:5174` (emulador Android: `http://10.0.2.2:5174`)
 - Formato: JSON, `Content-Type: application/json`, campos em `camelCase`
@@ -45,7 +45,7 @@ Toda resposta de erro tem este corpo:
 |---|---|
 | Quem pode usar | Qualquer um |
 | Enviar | `{ "email": "ana@exemplo.com", "senha": "segredo123" }` |
-| Sucesso | `200` `{ "token": "eyJ...", "expiraEm": "2026-11-10T15:00:00", "usuario": { "id": 3, "nome": "Ana", "email": "ana@exemplo.com", "tipo": "Cliente" } }` |
+| Sucesso | `200` `{ "token": "eyJ...", "expiraEm": "2026-11-10T15:00:00", "usuario": { "usuarioId": 3, "nome": "Ana", "email": "ana@exemplo.com", "tipoUsuario": "Cliente", "telefone": "11999990000" } }` |
 | Erro | `400` campos faltando · `401` `{ "erro": "E-mail ou senha inválidos" }` (mesma mensagem para e-mail inexistente e senha errada) |
 
 ### POST /api/auth/cadastro
@@ -53,7 +53,7 @@ Toda resposta de erro tem este corpo:
 |---|---|
 | Quem pode usar | Qualquer um |
 | Enviar | `{ "nome": "Ana", "email": "ana@exemplo.com", "telefone": "11999990000", "senha": "segredo123" }` |
-| Sucesso | `201` `{ "id": 3, "nome": "Ana", "email": "ana@exemplo.com", "tipo": "Cliente" }` |
+| Sucesso | `201` `{ "usuarioId": 3, "nome": "Ana", "email": "ana@exemplo.com", "tipoUsuario": "Cliente", "telefone": "11999990000" }` |
 | Erro | `400` dado inválido · `409` `{ "erro": "E-mail já cadastrado" }` |
 
 O perfil é sempre `Cliente`. A API **não** aceita `tipo` vindo do app. O app faz `POST /api/auth/login` em seguida para obter o token.
@@ -134,7 +134,8 @@ Objeto devolvido (`Agendamento`):
 
 ```json
 {
-  "id": 10,
+  "agendamentoId": 10,
+  "usuarioId": 3,
   "servicoId": 5,
   "servico": "Corte masculino",
   "barbeiroId": 2,
@@ -142,6 +143,8 @@ Objeto devolvido (`Agendamento`):
   "dataHora": "2026-11-10T14:00:00",
   "status": "Confirmado",
   "valorTotal": 45.00,
+  "nomeCliente": "Ana",
+  "telefoneCliente": "11999990000",
   "observacoes": null
 }
 ```
@@ -150,11 +153,11 @@ Objeto devolvido (`Agendamento`):
 | Campo | Valor |
 |---|---|
 | Quem pode usar | Cliente logado |
-| Enviar | `{ "servicoId": 5, "barbeiroId": 2, "dataHora": "2026-11-10T14:00:00", "observacoes": "Degradê" }` (`observacoes` opcional) |
+| Enviar | `{ "servicoId": 5, "barbeiroId": 2, "dataHora": "2026-11-10T14:00:00", "nomeCliente": "Ana", "telefoneCliente": "11999990000", "observacoes": "Degradê" }` (`observacoes` opcional) |
 | Sucesso | `201` com o `Agendamento` criado (`Location: /api/agendamentos/10`) |
 | Erro | `400` dado inválido ou `dataHora` no passado · `404` serviço/barbeiro inexistente ou inativo · `409` `{ "erro": "Horário indisponível" }` |
 
-Nome e telefone do cliente são copiados do cadastro do usuário logado; o app não os envia.
+`nomeCliente` e `telefoneCliente` são obrigatórios. O app usa o nome e o telefone devolvidos no login.
 
 ### GET /api/agendamentos/meus
 | Campo | Valor |
@@ -167,7 +170,7 @@ Nome e telefone do cliente são copiados do cadastro do usuário logado; o app n
 | Campo | Valor |
 |---|---|
 | Quem pode usar | Cliente logado (dono do agendamento) |
-| Enviar | `{ "servicoId": 5, "barbeiroId": 2, "dataHora": "2026-11-11T10:00:00", "observacoes": null }` |
+| Enviar | `{ "servicoId": 5, "barbeiroId": 2, "dataHora": "2026-11-11T10:00:00", "nomeCliente": "Ana", "telefoneCliente": "11999990000", "observacoes": null }` |
 | Sucesso | `200` com o `Agendamento` atualizado |
 | Erro | `400` dado inválido ou agendamento já `Cancelado`/`Concluido` · `404` não existe ou não é seu · `409` `{ "erro": "Horário indisponível" }` |
 
@@ -176,8 +179,8 @@ Nome e telefone do cliente são copiados do cadastro do usuário logado; o app n
 |---|---|
 | Quem pode usar | Cliente logado (dono do agendamento) |
 | Enviar | nada |
-| Sucesso | `200` com o `Agendamento` com `status = "Cancelado"` |
-| Erro | `404` não existe ou não é seu · `409` `{ "erro": "Agendamento já cancelado" }` |
+| Sucesso | `204` sem corpo (repetir o cancelamento também responde `204`). O app busca o agendamento em `GET /api/agendamentos/{id}` para ver o status novo |
+| Erro | `404` não existe ou não é seu  |
 
 ---
 

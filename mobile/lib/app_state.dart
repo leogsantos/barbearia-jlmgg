@@ -17,6 +17,7 @@ class AppState extends ChangeNotifier {
   }
 
   void sair() {
+    repo.sair();
     usuario = null;
     notifyListeners();
   }
@@ -27,5 +28,5 @@ class AppState extends ChangeNotifier {
 const _apiUrl = String.fromEnvironment('API_URL');
 
 final app = AppState(
-  _apiUrl.isEmpty ? MockRepository() : HttpRepository(baseUrl: _apiUrl, mock: MockRepository()),
+  _apiUrl.isEmpty ? MockRepository() : HttpRepository(baseUrl: _apiUrl),
 );

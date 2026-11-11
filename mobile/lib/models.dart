@@ -55,7 +55,7 @@ class Usuario {
   const Usuario({required this.id, required this.nome, required this.email, required this.tipo, this.telefone});
 
   factory Usuario.fromJson(Map<String, dynamic> j) => Usuario(
-      id: j['id'], nome: j['nome'], email: j['email'], tipo: j['tipo'], telefone: j['telefone']);
+      id: j['usuarioId'], nome: j['nome'], email: j['email'], tipo: j['tipoUsuario'], telefone: j['telefone']);
 }
 
 class Agendamento {
@@ -83,7 +83,7 @@ class Agendamento {
   bool get confirmado => status == 'Confirmado';
 
   factory Agendamento.fromJson(Map<String, dynamic> j) => Agendamento(
-        id: j['id'],
+        id: j['agendamentoId'],
         servicoId: j['servicoId'],
         servico: j['servico'],
         barbeiroId: j['barbeiroId'],
