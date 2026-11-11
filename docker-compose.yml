@@ -48,7 +48,10 @@ services:
       # (e abre o Swagger). Fora dele, o banco ficaria vazio.
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
-      JwtSettings__Secret: ${JWT_SECRET:?copie .env.example para .env}
+      # Opcionais aqui: só o profile deploy precisa deles. Vazios, a Api para no start com mensagem clara.
+      Jwt__Key: ${Jwt__Key:-}
+      AdminSettings__Password: ${AdminSettings__Password:-}
+      Smtp__Host: mail
     ports:
       - "5174:5174"
     depends_on:
@@ -61,6 +64,7 @@ services:
       context: .
       dockerfile: src/BarberShop.Web/Dockerfile
     environment:
+      Smtp__Host: mail
       ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
     ports:
       - "5173:5173"
