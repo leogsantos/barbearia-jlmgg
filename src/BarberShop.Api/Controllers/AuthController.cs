@@ -26,7 +26,7 @@ public sealed class AuthController(IAuthService authService, JwtTokenService tok
         {
             token = token.Token,
             expiraEm = token.ExpiraEm,
-            usuario = new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario)
+            usuario = new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario, usuario.Telefone)
         });
     }
 
@@ -36,7 +36,7 @@ public sealed class AuthController(IAuthService authService, JwtTokenService tok
         // O Core define o perfil Cliente; o cadastro não aceita um papel escolhido pelo usuário.
         var usuario = await authService.RegistrarAsync(request.Nome, request.Email, request.Telefone, request.Senha, ct);
         return StatusCode(StatusCodes.Status201Created,
-            new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario));
+            new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario, usuario.Telefone));
     }
 
     [HttpPost("esqueci-senha")]
