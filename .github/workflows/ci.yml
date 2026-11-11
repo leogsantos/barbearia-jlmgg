@@ -32,3 +32,6 @@ jobs:
 
       - name: Gerar imagem da Web
         run: docker build -f src/BarberShop.Web/Dockerfile -t barbearia-web .
+
+      - name: Gerar imagem do app mobile (Flutter web)
+        run: docker build -f mobile/Dockerfile -t barbearia-mobile mobile

@@ -92,6 +92,32 @@ A primeira vez demora (baixa as imagens do .NET). Quando os logs pararem de corr
 
 Para desligar: `docker compose --profile deploy down`. O `docker compose up` do dia a dia continua subindo só `db` e `mail`.
 
+### Rodar sem compilar nada (imagens do GitHub Packages)
+
+Cada push na `main` publica três imagens **privadas** em `ghcr.io/leogsantos/barbearia-jlmgg/` (`api`, `web` e `mobile`, com tags `latest` e `sha-xxxxxxx`). Só quem tem acesso ao repositório consegue baixar. Não precisa de .NET, Flutter nem SQL Server instalados, só do Docker.
+
+1. Crie um token em GitHub > Settings > Developer settings > Personal access tokens (classic), com o escopo `read:packages` (e `repo`, porque o repositório é privado). Se a organização usa SSO, autorize o token.
+2. Entre no registro e suba tudo:
+
+```bash
+docker login ghcr.io -u SEU_USUARIO_GITHUB
+cd deploy
+docker compose up -d
+```
+
+| O quê | Endereço |
+|---|---|
+| App mobile (Flutter no navegador) | http://localhost:8080 |
+| Site (ASP.NET) | http://localhost:5173 |
+| API (Swagger) | http://localhost:5174/swagger |
+| E-mails (Mailpit) | http://localhost:8025 |
+
+Login de demonstração: `admin@barbeariajlmgg.com` / `Admin#Demo123`. Os valores padrão (senhas, chave JWT) são só de demonstração e estão em `deploy/docker-compose.yml`; para trocar, copie `deploy/.env.example` para `deploy/.env`.
+
+Versões fixadas: SQL Server `2022-CU27-ubuntu-22.04`, Mailpit `v1.21`, nginx `1.27`, .NET 10 (`global.json`) e Flutter `3.47.8` (o mesmo de `.devcontainer/post-create.sh`; para trocar, mude os dois). Para uma versão exata em vez da última: `TAG=sha-abc1234 docker compose up -d`. Para zerar o banco: `docker compose down -v`.
+
+O app mobile na web chama `/api` na própria origem (build com `API_URL=/`) e o nginx encaminha para a Api, então não há CORS nem endereço fixo no build.
+
 ### E-mails de teste
 
 O Mailpit expõe a interface web em http://localhost:8025 — é onde caem os e-mails do fluxo de "esqueci minha senha".
