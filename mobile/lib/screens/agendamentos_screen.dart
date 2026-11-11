@@ -11,20 +11,42 @@ import 'sessao.dart';
 class AgendamentosScreen extends StatefulWidget {
   /// Leva para a aba de serviços (botão da lista vazia).
   final VoidCallback onAgendar;
-  const AgendamentosScreen({super.key, required this.onAgendar});
+
+  /// A aba está visível. A tela fica viva na barra inferior, então recarrega quando volta a ser a aba aberta.
+  final bool ativa;
+  const AgendamentosScreen({super.key, required this.onAgendar, this.ativa = true});
 
   @override
   State<AgendamentosScreen> createState() => _AgendamentosScreenState();
 }
 
-class _AgendamentosScreenState extends State<AgendamentosScreen> {
+class _AgendamentosScreenState extends State<AgendamentosScreen> with WidgetsBindingObserver {
   List<Agendamento>? _lista;
   bool _erro = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _carregar();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Agendamentos feitos em outro lugar (site) aparecem ao abrir a aba ou ao voltar para o app.
+  @override
+  void didUpdateWidget(AgendamentosScreen antigo) {
+    super.didUpdateWidget(antigo);
+    if (widget.ativa && !antigo.ativa) _carregar();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState estado) {
+    if (estado == AppLifecycleState.resumed && widget.ativa) _carregar();
   }
 
   Future<void> _carregar() async {
@@ -77,6 +99,8 @@ class _AgendamentosScreenState extends State<AgendamentosScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('AGENDAMENTOS'),
+          // No navegador do PC não dá para "puxar" a lista; o botão faz o mesmo.
+          actions: [IconButton(icon: const Icon(Icons.refresh), tooltip: 'Atualizar', onPressed: _carregar)],
           bottom: TabBar(
             indicatorColor: Cores.dourado,
             labelColor: Cores.dourado,
