@@ -1,0 +1,67 @@
+# Sobe o projeto inteiro a partir das imagens publicadas no GitHub Packages.
+# Não compila nada. Passo a passo no README ("Rodar sem compilar nada").
+#
+#   docker login ghcr.io -u SEU_USUARIO_GITHUB   (senha = token com read:packages)
+#   docker compose up -d
+#
+# Tudo abaixo tem valor padrão de DEMONSTRAÇÃO. Para trocar, crie um arquivo .env
+# ao lado deste (veja deploy/.env.example). Nunca use estes valores fora da máquina local.
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Demo#Barbearia1}
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mail:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "8025:8025" # e-mails do "esqueci minha senha"
+
+  api:
+    image: ${REGISTRY:-ghcr.io/leogsantos/barbearia-jlmgg}/api:${TAG:-latest}
+    environment:
+      # Development: a Api cria as tabelas e o seed (categorias, serviços, barbeiros e admin) ao subir.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Server=db;Database=BarbeariaJLMGG;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Demo#Barbearia1};TrustServerCertificate=True;"
+      Jwt__Key: ${Jwt__Key:-chave-de-demonstracao-com-mais-de-32-caracteres}
+      AdminSettings__Password: ${AdminSettings__Password:-Admin#Demo123}
+      Smtp__Host: mail
+    ports:
+      - "5174:5174" # Swagger em /swagger
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ${REGISTRY:-ghcr.io/leogsantos/barbearia-jlmgg}/web:${TAG:-latest}
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=db;Database=BarbeariaJLMGG;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Demo#Barbearia1};TrustServerCertificate=True;"
+      Smtp__Host: mail
+    ports:
+      - "5173:5173"
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  mobile:
+    image: ${REGISTRY:-ghcr.io/leogsantos/barbearia-jlmgg}/mobile:${TAG:-latest}
+    ports:
+      - "8080:80" # app Flutter no navegador; /api/ vai para a Api
+    depends_on:
+      - api
+
+volumes:
+  db-data:
