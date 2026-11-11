@@ -75,7 +75,14 @@ namespace BarberShop.Migrations
 
                     b.HasIndex("UsuarioId");
 
-                    b.ToTable("Agendamento");
+                    b.ToTable("Agendamento", t =>
+                        {
+                            t.HasTrigger("trg_HistoricoStatusAgendamento");
+
+                            t.HasTrigger("trg_ValidaAgendamento");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("BarberShop.Models.AgendamentoHistorico", b =>
@@ -166,6 +173,47 @@ namespace BarberShop.Migrations
                     b.ToTable("CategoriaServico");
                 });
 
+            modelBuilder.Entity("BarberShop.Models.PasswordResetCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodigoHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTimeOffset>("CriadoEmUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiraEmUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UtilizadoEmUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasFilter("[UtilizadoEmUtc] IS NULL");
+
+                    b.ToTable("PasswordResetCode");
+                });
+
             modelBuilder.Entity("BarberShop.Models.Servico", b =>
                 {
                     b.Property<int>("ServicoId")
@@ -239,6 +287,9 @@ namespace BarberShop.Migrations
 
                     b.HasKey("UsuarioId");
 
+                    b.HasIndex("Email")
+                        .IsUnique();
+
                     b.ToTable("Usuario");
                 });
 
@@ -278,6 +329,17 @@ namespace BarberShop.Migrations
                         .IsRequired();
 
                     b.Navigation("Agendamento");
+                });
+
+            modelBuilder.Entity("BarberShop.Models.PasswordResetCode", b =>
+                {
+                    b.HasOne("BarberShop.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("BarberShop.Models.Servico", b =>

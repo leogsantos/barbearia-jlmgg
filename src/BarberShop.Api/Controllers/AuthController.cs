@@ -1,85 +1,57 @@
-using BarberShop.Data;
-using BarberShop.Models;
-using BarberShop.Api.Dtos;
-using Microsoft.AspNetCore.Identity;
+using BarberShop.Api.Authentication;
+using BarberShop.Api.Contracts;
+using BarberShop.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 
-namespace BarberShop.Api.Controllers
+namespace BarberShop.Api.Controllers;
+
+[ApiController]
+[AllowAnonymous]
+[Route("api/auth")]
+// Login, cadastro e recuperação precisam estar disponíveis antes da autenticação.
+public sealed class AuthController(IAuthService authService, JwtTokenService tokens) : ControllerBase
 {
-    [ApiController]
-    [Route("api/auth")]
-    public class AuthController : ControllerBase
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
     {
-        private readonly AppDbContext _context;
-        private readonly IPasswordHasher<Usuario> _passwordHasher;
-        private readonly IConfiguration _configuration;
+        // A verificação é compartilhada com a Web; a API devolve JWT.
+        var usuario = await authService.AutenticarAsync(request.Email, request.Senha, ct);
+        if (usuario is null)
+            return Unauthorized(new { erro = "E-mail ou senha inválidos." });
 
-        public AuthController(AppDbContext context, IPasswordHasher<Usuario> passwordHasher, IConfiguration configuration)
+        var token = tokens.Criar(usuario);
+        // O DTO expõe os dados públicos do usuário, sem sua credencial.
+        return Ok(new
         {
-            _context = context;
-            _passwordHasher = passwordHasher;
-            _configuration = configuration;
-        }
+            token = token.Token,
+            expiraEm = token.ExpiraEm,
+            usuario = new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario)
+        });
+    }
 
-        [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
-        {
-            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Senha))
-            {
-                return BadRequest(new { erro = "E-mail e senha são obrigatórios." });
-            }
+    [HttpPost("cadastro")]
+    public async Task<IActionResult> Cadastrar(CadastroRequest request, CancellationToken ct)
+    {
+        // O Core define o perfil Cliente; o cadastro não aceita um papel escolhido pelo usuário.
+        var usuario = await authService.RegistrarAsync(request.Nome, request.Email, request.Telefone, request.Senha, ct);
+        return StatusCode(StatusCodes.Status201Created,
+            new UsuarioResponse(usuario.UsuarioId, usuario.Nome, usuario.Email, usuario.TipoUsuario));
+    }
 
-            var usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.Email == request.Email);
-            if (usuario == null)
-            {
-                return Unauthorized(new { erro = "E-mail ou senha inválidos." });
-            }
+    [HttpPost("esqueci-senha")]
+    public async Task<IActionResult> EsqueciSenha(EsqueciSenhaRequest request, CancellationToken ct)
+    {
+        // A resposta não confirma a conta nem revela o código enviado por e-mail.
+        await authService.SolicitarRedefinicaoAsync(request.Email, ct);
+        return Ok(new { mensagem = "Se esse e-mail existir, enviamos um código de recuperação." });
+    }
 
-            // Verifica a senha utilizando o hash seguro do ASP.NET Identity
-            var resultadoVerificacao = _passwordHasher.VerifyHashedPassword(usuario, usuario.Senha, request.Senha);
-            if (resultadoVerificacao == PasswordVerificationResult.Failed)
-            {
-                return Unauthorized(new { erro = "E-mail ou senha inválidos." });
-            }
-
-            // Configurar a geração do Token JWT
-            var tokenHandler = new JwtSecurityTokenHandler();
-            var secretKey = _configuration["JwtSettings:Secret"] ?? throw new InvalidOperationException("JwtSettings:Secret não configurado.");
-            var key = Encoding.UTF8.GetBytes(secretKey);
-
-            var tokenDescriptor = new SecurityTokenDescriptor
-            {
-                Subject = new ClaimsIdentity(new[]
-                {
-                    new Claim(ClaimTypes.NameIdentifier, usuario.UsuarioId.ToString()),
-                    new Claim(ClaimTypes.Email, usuario.Email),
-                    new Claim(ClaimTypes.Role, usuario.TipoUsuario ?? "Cliente")
-                }),
-                Expires = DateTime.UtcNow.AddHours(1),
-                Issuer = _configuration["JwtSettings:Issuer"],
-                Audience = _configuration["JwtSettings:Audience"],
-                SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
-            };
-
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            var tokenString = tokenHandler.WriteToken(token);
-
-            return Ok(new
-            {
-                token = tokenString,
-                usuario = new
-                {
-                    usuario.UsuarioId,
-                    usuario.Nome,
-                    usuario.Email,
-                    usuario.TipoUsuario
-                }
-            });
-        }
+    [HttpPost("redefinir-senha")]
+    public async Task<IActionResult> RedefinirSenha(RedefinirSenhaRequest request, CancellationToken ct)
+    {
+        // O serviço confere validade, tentativas e consumo do código antes de alterar a senha.
+        await authService.RedefinirSenhaAsync(request.Email, request.Codigo, request.NovaSenha, ct);
+        return Ok(new { mensagem = "Senha redefinida com sucesso." });
     }
 }
