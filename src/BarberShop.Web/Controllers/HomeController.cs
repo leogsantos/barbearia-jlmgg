@@ -1,4 +1,6 @@
 using BarberShop.Models;
+using BarberShop.Services;
+using BarberShop.Utils;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
@@ -6,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace BarberShop.Controllers
 {
     [Authorize]
-    public class HomeController : Controller
+    public class HomeController(IAgendamentoService agendamentos) : Controller
     {
         public IActionResult Index()
         {
@@ -19,16 +21,29 @@ namespace BarberShop.Controllers
         }
 
         [HttpPost]
-        public IActionResult CancelarAgendamento(int id)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelarAgendamento(int id, CancellationToken ct)
         {
-            // Lógica de conexão com o banco de dados 
-            bool exclusaoComSucesso = ExecutarExclusaoNoBanco(id);
-
-            if (exclusaoComSucesso)
+            try
             {
+                var usuarioId = int.TryParse(User.FindFirst("UsuarioId")?.Value, out var atual) ? atual : 0;
+                await agendamentos.CancelarAsync(id, usuarioId, ct: ct);
                 return Json(new { sucesso = true });
             }
-            return Json(new { sucesso = false });
+            catch (RegraNegocioException ex)
+            {
+                return StatusCode(ex.StatusCode, new { sucesso = false, erro = ex.Message });
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("Falha no cancelamento pela Home.", ex);
+                return StatusCode(500, new { sucesso = false, erro = "Não foi possível cancelar o agendamento." });
+            }
+            finally { AppLogger.Debug("Cancelamento pela Home finalizado."); }
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
@@ -37,11 +52,5 @@ namespace BarberShop.Controllers
             return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
         }
 
-        // Adicionando a função para o Visual Studio não dar erro
-        private bool ExecutarExclusaoNoBanco(int id)
-        {
-            // Futuramente aqui entrará o código do Entity Framework para deletar no banco
-            return true; // Retorna true simulando que deu certo
-        }
     }
 }

@@ -1,6 +1,5 @@
-using System.ComponentModel.DataAnnotations;
-using System.Data;
 using BarberShop.Authentication;
+using BarberShop.Contracts;
 using BarberShop.Data;
 using BarberShop.Models;
 using BarberShop.Services;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BarberShop.Controllers;
 
 [Authorize(Roles = "Admin")]
-public class UsuariosController(AppDbContext context, IAuthService authService, TimeProvider timeProvider) : Controller
+public class UsuariosController(AppDbContext context, IAuthService authService, AdministracaoService administracao) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -88,43 +87,28 @@ public class UsuariosController(AppDbContext context, IAuthService authService, 
             // O Bind os ignora, e a entidade original preserva esses valores. Removemos
             // apenas a validação de Senha, que não faz parte desta operação de edição.
             ModelState.Remove(nameof(Usuario.Senha));
-            var existente = await context.Usuarios.FindAsync([id], ct);
+            var existente = await context.Usuarios.AsNoTracking().SingleOrDefaultAsync(u => u.UsuarioId == id, ct);
             if (existente is null)
                 return NotFound();
 
-            usuario.Nome = (usuario.Nome ?? string.Empty).Trim();
-            usuario.Email = (usuario.Email ?? string.Empty).Trim().ToLowerInvariant();
-            usuario.Telefone = (usuario.Telefone ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(usuario.Nome))
-                ModelState.AddModelError(nameof(Usuario.Nome), "Informe o nome.");
-            if (!new EmailAddressAttribute().IsValid(usuario.Email) || string.IsNullOrWhiteSpace(usuario.Email))
-                ModelState.AddModelError(nameof(Usuario.Email), "Informe um e-mail válido.");
-            if (await context.Usuarios.AnyAsync(u => u.UsuarioId != id && u.Email.ToLower() == usuario.Email, ct))
-                ModelState.AddModelError(nameof(Usuario.Email), "Este e-mail já está cadastrado.");
-
-            if (ModelState.IsValid)
-            {
-                if (existente.Email != usuario.Email || (existente.Ativo && !usuario.Ativo))
-                    await InvalidarRecuperacaoAsync(id, ct);
-
-                // Alteramos somente os campos permitidos na entidade rastreada. Usar
-                // Update(usuario) aqui marcaria todos os campos e poderia sobrescrever
-                // uma senha redefinida por outra requisição durante esta edição.
-                existente.Nome = usuario.Nome;
-                existente.Email = usuario.Email;
-                existente.Telefone = usuario.Telefone;
-                existente.Ativo = usuario.Ativo;
-                await context.SaveChangesAsync(ct);
-                return RedirectToAction(nameof(Index));
-            }
-
             usuario.TipoUsuario = existente.TipoUsuario;
             usuario.DataCadastro = existente.DataCadastro;
+            if (ModelState.IsValid)
+            {
+                await administracao.AtualizarUsuarioAsync(id, new AtualizarUsuarioRequest
+                {
+                    Nome = usuario.Nome, Email = usuario.Email,
+                    Telefone = usuario.Telefone, Ativo = usuario.Ativo
+                }, ct);
+                return RedirectToAction(nameof(Index));
+            }
         }
-        catch (DbUpdateException)
+        catch (RegraNegocioException ex)
         {
-            AppLogger.Error("Não foi possível persistir a edição administrativa de usuário.");
-            ModelState.AddModelError(string.Empty, "Não foi possível salvar. Confirme os dados e tente novamente.");
+            if (ex.StatusCode == 404)
+                return NotFound();
+            AppLogger.Warning("Edição administrativa de usuário rejeitada.");
+            ModelState.AddModelError(string.Empty, ex.Message);
         }
         catch (Exception)
         {
@@ -146,24 +130,15 @@ public class UsuariosController(AppDbContext context, IAuthService authService, 
     {
         try
         {
-            // A relação legada usa Cascade. O isolamento serializável mantém estável
-            // a verificação do histórico até a exclusão, inclusive se uma reserva for
-            // criada em paralelo. Quem possui histórico deve ser desativado no Edit.
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            var usuario = await context.Usuarios.FindAsync([id], ct);
-            if (usuario is null)
-                return NotFound();
-            if (await context.Agendamentos.AnyAsync(a => a.UsuarioId == id, ct))
-                return Conflict("Este usuário possui agendamentos. Desative-o na edição para preservar o histórico.");
-            context.Usuarios.Remove(usuario);
-            await context.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            await administracao.ExcluirUsuarioAsync(id, ct);
             return RedirectToAction(nameof(Index));
         }
-        catch (DbUpdateException)
+        catch (RegraNegocioException ex)
         {
-            AppLogger.Warning("Exclusão administrativa impedida por vínculos do usuário.");
-            return Conflict("Este usuário possui registros vinculados. Desative-o para preservar o histórico.");
+            if (ex.StatusCode == 404)
+                return NotFound();
+            AppLogger.Warning("Exclusão administrativa de usuário rejeitada.");
+            return StatusCode(ex.StatusCode, ex.Message);
         }
         catch (Exception)
         {
@@ -207,16 +182,4 @@ public class UsuariosController(AppDbContext context, IAuthService authService, 
         return usuario;
     }
 
-    private async Task InvalidarRecuperacaoAsync(int usuarioId, CancellationToken ct)
-    {
-        // Um código enviado ao endereço antigo não deve recuperar uma conta cujo
-        // e-mail foi alterado. A desativação também cancela qualquer recuperação aberta.
-        var registros = await context.Set<PasswordResetCode>()
-            .Where(c => c.UsuarioId == usuarioId && c.UtilizadoEmUtc == null).ToListAsync(ct);
-        foreach (var registro in registros)
-        {
-            registro.UtilizadoEmUtc = timeProvider.GetUtcNow();
-            registro.Versao = Guid.NewGuid();
-        }
-    }
 }
