@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compilar a solution
+        run: dotnet build barbearia-jlmgg.slnx -c Release
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: build # só roda se o build passou
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gerar imagem da Api
+        run: docker build -f src/BarberShop.Api/Dockerfile -t barbearia-api .
+
+      - name: Gerar imagem da Web
+        run: docker build -f src/BarberShop.Web/Dockerfile -t barbearia-web .

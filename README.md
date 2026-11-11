@@ -1,5 +1,7 @@
 # barbearia-jlmgg
 
+[![CI](https://github.com/leogsantos/barbearia-jlmgg/actions/workflows/ci.yml/badge.svg)](https://github.com/leogsantos/barbearia-jlmgg/actions/workflows/ci.yml)
+
 PIM IV (UNIP): sistema de agendamento para uma barbearia, com site, API REST e app mobile.
 
 **Stack:** SQL Server · ASP.NET Core MVC/Razor (.NET 10) · API REST em C# · Flutter. O andamento do trabalho está nas issues e no quadro do GitHub Projects.
