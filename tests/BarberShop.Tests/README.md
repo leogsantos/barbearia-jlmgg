@@ -36,7 +36,7 @@ O teste verifica migrations, triggers ativas e índice; faz login e cria uma res
 
 ## Tela de recuperação e controllers Web
 
-`PasswordRecoveryWebTests` confere a página e os limites de solicitação/expiração do código. `ControllerServiceTests` cobre o cancelamento real pela Home, a proteção antifalsificação e a edição de usuários pelo serviço do Core.
+`PasswordRecoveryWebTests` confere a página e os limites de solicitação/expiração do código. `ControllerServiceTests` cobre a edição de usuários pelo serviço do Core e os campos permitidos no formulário administrativo. A rota sem chamador da Home e seus testes foram retirados; o cancelamento usado pela interface está em `Agendamentoes/DeleteApi`.
 
 O JavaScript da recuperação tem testes com o runner nativo do Node.js, sem instalar pacotes:
 
@@ -44,7 +44,7 @@ O JavaScript da recuperação tem testes com o runner nativo do Node.js, sem ins
 node --test tests/password-reset.test.cjs
 ```
 
-Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas.
+Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, correção de e-mail, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas. A execução dessas suítes no CI está na issue #49; os checks atuais fazem build e verificam as imagens Docker.
 
 Esse cenário cobre o caminho EF da aplicação. Não declara alinhadas as regras da procedure `sp_CriarAgendamento`, o fuso da trigger ou a reutilização de horário cancelado. O SQL desses objetos permanece com o responsável pelo banco. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
 

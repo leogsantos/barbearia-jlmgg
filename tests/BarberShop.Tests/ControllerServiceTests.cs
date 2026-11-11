@@ -1,6 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using BarberShop.Contracts;
 using BarberShop.Models;
@@ -11,106 +9,6 @@ namespace BarberShop.Tests;
 
 public sealed class ControllerServiceTests
 {
-    [Fact]
-    public async Task Home_cancelamento_persiste_no_core_e_conserva_o_historico()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        var id = await CriarReservaAsync(factory);
-        using var cliente = factory.CreateBrowser();
-        await LoginAsync(cliente, TestData.ClientEmail);
-
-        using var resposta = await CancelarComTokenAsync(cliente, id);
-        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
-        Assert.True((await resposta.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("sucesso").GetBoolean());
-        using var repeticao = await CancelarComTokenAsync(cliente, id);
-        Assert.Equal(HttpStatusCode.OK, repeticao.StatusCode);
-        var salvo = await factory.WithDatabaseAsync(db => db.Agendamentos.AsNoTracking().SingleAsync());
-        Assert.Equal(id, salvo.AgendamentoId);
-        Assert.Equal(TestData.ClientId, salvo.UsuarioId);
-        Assert.Equal("Cancelado", salvo.Status);
-    }
-
-    [Fact]
-    public async Task Home_cancelamento_nao_aceita_reserva_de_outro_cliente()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        var id = await CriarReservaAsync(factory);
-        using var outro = factory.CreateBrowser();
-        await LoginAsync(outro, TestData.OtherClientEmail);
-
-        using var resposta = await CancelarComTokenAsync(outro, id);
-
-        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
-        Assert.False((await resposta.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("sucesso").GetBoolean());
-        Assert.Equal("Confirmado", await factory.WithDatabaseAsync(db => db.Agendamentos.Select(a => a.Status).SingleAsync()));
-    }
-
-    [Fact]
-    public async Task Home_cancelamento_inexistente_retorna_404_em_vez_de_simular_sucesso()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        using var cliente = factory.CreateBrowser();
-        await LoginAsync(cliente, TestData.ClientEmail);
-
-        using var resposta = await CancelarComTokenAsync(cliente, 999999);
-
-        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
-        Assert.False((await resposta.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("sucesso").GetBoolean());
-    }
-
-    [Fact]
-    public async Task Home_cancelamento_exige_login()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        var id = await CriarReservaAsync(factory);
-        using var visitante = factory.CreateBrowser();
-
-        using var resposta = await visitante.PostAsync($"/Home/CancelarAgendamento?id={id}", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Redirect, resposta.StatusCode);
-        Assert.Contains("/Account/Login", resposta.Headers.Location?.ToString() ?? string.Empty);
-        Assert.Equal("Confirmado", await factory.WithDatabaseAsync(db => db.Agendamentos.Select(a => a.Status).SingleAsync()));
-    }
-
-    [Fact]
-    public async Task Home_cancelamento_autenticado_sem_token_retorna_400_sem_gravar()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        var id = await CriarReservaAsync(factory);
-        using var cliente = factory.CreateBrowser();
-        await LoginAsync(cliente, TestData.ClientEmail);
-
-        using var resposta = await cliente.PostAsync($"/Home/CancelarAgendamento?id={id}", null, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
-        Assert.Equal("Confirmado", await factory.WithDatabaseAsync(db => db.Agendamentos.Select(a => a.Status).SingleAsync()));
-    }
-
-    [Fact]
-    public async Task Home_cancelamento_autenticado_com_token_invalido_retorna_400_sem_gravar()
-    {
-        await using var factory = new WebFactory();
-        await factory.InitializeDatabaseAsync();
-        var id = await CriarReservaAsync(factory);
-        using var cliente = factory.CreateBrowser();
-        await LoginAsync(cliente, TestData.ClientEmail);
-        await LerTokenAsync(cliente);
-        using var formulario = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["__RequestVerificationToken"] = "token-invalido"
-        });
-
-        using var resposta = await cliente.PostAsync($"/Home/CancelarAgendamento?id={id}", formulario, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
-        Assert.Equal("Confirmado", await factory.WithDatabaseAsync(db => db.Agendamentos.Select(a => a.Status).SingleAsync()));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -192,40 +90,6 @@ public sealed class ControllerServiceTests
         UsuarioId = TestData.ClientId, CodigoHash = "hash-do-codigo-de-teste",
         CriadoEmUtc = factory.Clock.GetUtcNow(), ExpiraEmUtc = factory.Clock.GetUtcNow().AddMinutes(15)
     };
-
-    private static Task<int> CriarReservaAsync(WebFactory factory) => factory.WithDatabaseAsync(async db =>
-    {
-        var reserva = new Agendamento
-        {
-            UsuarioId = TestData.ClientId, BarbeiroId = 1, ServicoId = 1,
-            DataHora = factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(-3)).Date.AddDays(3).AddHours(14),
-            NomeCliente = "Cliente da Home", TelefoneCliente = "11999999999", Status = "Confirmado", ValorTotal = 40m
-        };
-        db.Agendamentos.Add(reserva);
-        await db.SaveChangesAsync();
-        return reserva.AgendamentoId;
-    });
-
-    private static async Task<HttpResponseMessage> CancelarComTokenAsync(HttpClient browser, int id)
-    {
-        using var formulario = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["__RequestVerificationToken"] = await LerTokenAsync(browser)
-        });
-        return await browser.PostAsync($"/Home/CancelarAgendamento?id={id}", formulario, TestContext.Current.CancellationToken);
-    }
-
-    private static async Task<string> LerTokenAsync(HttpClient browser)
-    {
-        using var resposta = await browser.GetAsync("/Home/Index", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
-        var html = await resposta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var campo = Regex.Match(html,
-            "<input\\b(?=[^>]*\\bname=\"__RequestVerificationToken\")(?=[^>]*\\bvalue=\"([^\"]+)\")[^>]*>",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        Assert.True(campo.Success, "A Home precisa emitir o token antifalsificação para a sessão atual.");
-        return WebUtility.HtmlDecode(campo.Groups[1].Value);
-    }
 
     private static async Task LoginAsync(HttpClient browser, string email)
     {
