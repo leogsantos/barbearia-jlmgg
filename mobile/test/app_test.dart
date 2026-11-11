@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:barbershop_app/app_state.dart';
 import 'package:barbershop_app/data/mock_repository.dart';
 import 'package:barbershop_app/main.dart';
+import 'package:barbershop_app/screens/agendamentos_screen.dart';
 
 void main() {
   setUpAll(() async {
@@ -82,5 +83,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('AGENDAMENTOS'), findsWidgets);
     expect(find.text('Degradê'), findsWidgets);
+  });
+
+  testWidgets('lista de agendamentos recarrega quando a aba volta a ser aberta', (tester) async {
+    final repo = app.repo as MockRepository..esperar = (_) => Duration.zero;
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    final ativa = ValueNotifier(false);
+    await tester.pumpWidget(MaterialApp(
+      home: ValueListenableBuilder<bool>(
+          valueListenable: ativa, builder: (_, v, _) => AgendamentosScreen(ativa: v, onAgendar: () {})),
+    ));
+    await tester.pumpAndSettle();
+
+    // Agendamento feito em outro lugar (site): só existe no servidor.
+    // runAsync: o repositório de exemplo usa Future.delayed, que o relógio falso do teste não avança.
+    final nome = (await tester.runAsync(() async {
+      final servico = (await repo.servicos()).first;
+      final barbeiro = (await repo.barbeiros()).first;
+      await repo.criarAgendamento(
+          servicoId: servico.id, barbeiroId: barbeiro.id, dataHora: DateTime.now().add(const Duration(days: 1))); // antes dos de exemplo: aparece no topo da lista
+      return servico.nome;
+    }))!;
+    final antes = find.text(nome).evaluate().length;
+
+    ativa.value = true;
+    await tester.pump(); // reconstrói e dispara o recarregamento
+    await tester.pump(const Duration(milliseconds: 50)); // deixa a resposta chegar
+    await tester.pumpAndSettle();
+    expect(find.text(nome).evaluate().length, greaterThan(antes));
   });
 }

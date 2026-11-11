@@ -20,7 +20,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) => Scaffold(
         body: IndexedStack(index: _aba, children: [
           const ServicosScreen(),
-          AgendamentosScreen(onAgendar: () => setState(() => _aba = 0)),
+          AgendamentosScreen(ativa: _aba == 1, onAgendar: () => setState(() => _aba = 0)),
           const PerfilScreen(),
         ]),
         bottomNavigationBar: NavigationBar(

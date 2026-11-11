@@ -1,0 +1,64 @@
+name: Publicar imagens
+
+# Push na main gera imagens novas no GitHub Packages (privadas, herdam o acesso do repositório),
+# mas só quando muda algo que entra no build das imagens. Docs, .md, deploy/ e tests/ não republicam.
+# Para forçar um build sem mudar código: Actions > Publicar imagens > Run workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "mobile/**"
+      - ".dockerignore"
+      - ".github/workflows/publish.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: api, contexto: ., dockerfile: src/BarberShop.Api/Dockerfile }
+          - { nome: web, contexto: ., dockerfile: src/BarberShop.Web/Dockerfile }
+          - { nome: mobile, contexto: mobile, dockerfile: mobile/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # latest = última da main; sha-xxxxxxx = versão exata (para voltar atrás).
+      # O rótulo org.opencontainers.image.source liga o pacote ao repositório.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.nome }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.contexto }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.nome }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.nome }}

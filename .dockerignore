@@ -7,4 +7,4 @@
 logs
 mobile
 docs
-*.md
+**/*.md
