@@ -1,9 +1,17 @@
 name: Publicar imagens
 
-# Cada push na main gera imagens novas no GitHub Packages (privadas, herdam o acesso do repositório).
+# Push na main gera imagens novas no GitHub Packages (privadas, herdam o acesso do repositório),
+# mas só quando muda algo que entra no build das imagens. Docs, .md, deploy/ e tests/ não republicam.
+# Para forçar um build sem mudar código: Actions > Publicar imagens > Run workflow.
 on:
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "mobile/**"
+      - ".dockerignore"
+      - ".github/workflows/publish.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 concurrency:
