@@ -13,9 +13,11 @@ class SessaoExpiradaException implements Exception {
   const SessaoExpiradaException();
 }
 
-/// Fronteira com a API. Hoje só existe a versão de exemplo (MockRepository);
-/// a versão HTTP entra no marco 2 da issue #12.
+/// Fronteira com a API: versão de exemplo (MockRepository) ou HTTP (HttpRepository).
 abstract class BarbershopRepository {
+  /// Esquece o login (token). A versão de exemplo não guarda nada.
+  void sair() {}
+
   Future<Usuario> login(String email, String senha);
   Future<void> cadastrar({required String nome, required String email, required String telefone, required String senha});
   Future<void> esqueciSenha(String email);
