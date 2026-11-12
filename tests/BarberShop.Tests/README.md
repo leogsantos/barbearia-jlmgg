@@ -44,7 +44,7 @@ O JavaScript da recuperação tem testes com o runner nativo do Node.js, sem ins
 node --test tests/password-reset.test.cjs
 ```
 
-Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, correção de e-mail, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas. A execução dessas suítes no CI está na issue #49; os checks atuais fazem build e verificam as imagens Docker.
+Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, correção de e-mail, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas. O CI (`.github/workflows/ci.yml`) roda as suítes .NET e JavaScript no job `test`; o job `docker` só roda depois que `build` e `test` passam. A integração com SQL Server continua fora do CI.
 
 Esse cenário cobre o caminho EF da aplicação. Não declara alinhadas as regras da procedure `sp_CriarAgendamento`, o fuso da trigger ou a reutilização de horário cancelado. O SQL desses objetos permanece com o responsável pelo banco. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
 
