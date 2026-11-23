@@ -1,4 +1,4 @@
-CREATE OR ALTER PROCEDURE sp_CriarAgendamento
+CREATE OR ALTER PROCEDURE dbo.sp_CriarAgendamento
     @UsuarioId INT,
     @BarbeiroId INT,
     @ServicoId INT,
@@ -11,9 +11,14 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    DECLARE @AgoraBrt DATETIME2 = CAST(
+        SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'E. South America Standard Time'
+        AS DATETIME2
+    );
+
     IF EXISTS (
         SELECT 1 
-        FROM Agendamento 
+        FROM dbo.Agendamento 
         WHERE BarbeiroId = @BarbeiroId 
           AND CAST(DataHora AS DATE) = CAST(@DataHora AS DATE)
           AND DATEPART(HOUR, DataHora) = DATEPART(HOUR, @DataHora)
@@ -23,10 +28,9 @@ BEGIN
     BEGIN
         RAISERROR('O barbeiro já possui um agendamento neste horário.', 16, 1);
         RETURN;
-    END
+    END;
 
-    -- Insere o agendamento
-    INSERT INTO Agendamento (
+    INSERT INTO dbo.Agendamento (
         UsuarioId, 
         BarbeiroId, 
         ServicoId, 
@@ -48,9 +52,9 @@ BEGIN
         @NomeCliente, 
         @TelefoneCliente, 
         @Observacoes, 
-        GETDATE()
+        @AgoraBrt
     );
 
     SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
-END
+END;
 GO
