@@ -12,6 +12,7 @@ using BarberShop.Utils;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -19,9 +20,8 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("RestrictedConnection")
-        ?? builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseSqlServer(RestrictedDatabaseConnection.GetRequired(services.GetRequiredService<IConfiguration>())));
 builder.Services.AddBarberShopServices(builder.Configuration);
 // Rejeita campos extras que poderiam alterar preço, status ou perfil.
 builder.Services.AddControllers()
@@ -117,6 +117,7 @@ builder.Services.AddSwaggerGen(c =>
 builder.Services.AddCors(o => o.AddPolicy("Dev", p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+RestrictedDatabaseConnection.GetRequired(app.Configuration);
 AppLogger.Init(app.Environment.ContentRootPath);
 
 // Traduz falhas do Core para o contrato HTTP.
@@ -154,9 +155,15 @@ app.UseStatusCodePages(async statusContext =>
 
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:ApplyMigrations", true))
 {
+    var adminConnection = app.Configuration.GetConnectionString("DefaultConnection");
+    if (string.IsNullOrWhiteSpace(adminConnection))
+        throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection para migrations e seed.");
+    if (string.Equals(new SqlConnectionStringBuilder(adminConnection).UserID, "barber_app_user", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("DefaultConnection deve usar uma conta administrativa para migrations e seed.");
+
     using var scope = app.Services.CreateScope();
     var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseSqlServer(app.Configuration.GetConnectionString("DefaultConnection")).Options;
+        .UseSqlServer(adminConnection).Options;
     await using var db = new AppDbContext(options);
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<Usuario>>();
     await DbInitializer.Initialize(db, hasher, app.Configuration);

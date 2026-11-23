@@ -150,9 +150,9 @@ namespace BarberShop.Controllers
             var barbeiro = await _context.Barbeiros.FindAsync(id);
             if (barbeiro != null)
             {
-                _context.Barbeiros.Remove(barbeiro);
+                barbeiro.Ativo = false;
                 await _context.SaveChangesAsync();
-                AppLogger.Warning($"Barbeiro excluído: ID {id} ({barbeiro.Nome})");
+                AppLogger.Warning($"Barbeiro desativado: ID {id} ({barbeiro.Nome})");
             }
             else
             {

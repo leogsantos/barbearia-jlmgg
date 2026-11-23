@@ -157,9 +157,9 @@ namespace BarberShop.Controllers
             var servico = await _context.Servicos.FindAsync(id);
             if (servico != null)
             {
-                _context.Servicos.Remove(servico);
+                servico.Ativo = false;
                 await _context.SaveChangesAsync();
-                AppLogger.Warning($"Serviço excluído: ID {id} ({servico.Nome})");
+                AppLogger.Warning($"Serviço desativado: ID {id} ({servico.Nome})");
             }
             else
             {

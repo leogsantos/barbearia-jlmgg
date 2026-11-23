@@ -28,11 +28,26 @@ services:
     ports:
       - "8025:8025" # e-mails do "esqueci minha senha"
 
+  db-provision:
+    image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+    entrypoint: ["/bin/bash", "/scripts/provision_barber_app_user.sh"]
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Demo#Barbearia1}
+      BARBER_APP_PASSWORD: ${BARBER_APP_PASSWORD:?Defina BARBER_APP_PASSWORD no deploy/.env}
+      DB_NAME: BarbeariaJLMGG
+      SQLSERVER_HOST: db
+    volumes:
+      - ../db/sql:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     image: ${REGISTRY:-ghcr.io/leogsantos/barbearia-jlmgg}/api:${TAG:-latest}
     environment:
       # Development: a Api cria as tabelas e o seed (categorias, serviços, barbeiros e admin) ao subir.
       ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__RestrictedConnection: "Server=db;Database=BarbeariaJLMGG;User Id=barber_app_user;Password=${BARBER_APP_PASSWORD:?Defina BARBER_APP_PASSWORD no deploy/.env};TrustServerCertificate=True;"
       ConnectionStrings__DefaultConnection: "Server=db;Database=BarbeariaJLMGG;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Demo#Barbearia1};TrustServerCertificate=True;"
       Jwt__Key: ${Jwt__Key:-chave-de-demonstracao-com-mais-de-32-caracteres}
       AdminSettings__Password: ${AdminSettings__Password:-Admin#Demo123}
@@ -40,19 +55,17 @@ services:
     ports:
       - "5174:5174" # Swagger em /swagger
     depends_on:
-      db:
-        condition: service_healthy
+      db-provision:
+        condition: service_completed_successfully
 
   web:
     image: ${REGISTRY:-ghcr.io/leogsantos/barbearia-jlmgg}/web:${TAG:-latest}
     environment:
-      ConnectionStrings__DefaultConnection: "Server=db;Database=BarbeariaJLMGG;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Demo#Barbearia1};TrustServerCertificate=True;"
+      ConnectionStrings__RestrictedConnection: "Server=db;Database=BarbeariaJLMGG;User Id=barber_app_user;Password=${BARBER_APP_PASSWORD:?Defina BARBER_APP_PASSWORD no deploy/.env};TrustServerCertificate=True;"
       Smtp__Host: mail
     ports:
       - "5173:5173"
     depends_on:
-      db:
-        condition: service_healthy
       api:
         condition: service_started
 

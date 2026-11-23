@@ -121,7 +121,7 @@ public sealed class AdministracaoService(AppDbContext context, TimeProvider time
                 ?? throw new RegraNegocioException(404, "Usuário não encontrado.");
             if (await context.Agendamentos.AnyAsync(a => a.UsuarioId == id, ct))
                 throw new RegraNegocioException(409, "Este usuário possui agendamentos. Desative-o na edição para preservar o histórico.");
-            context.Usuarios.Remove(usuario);
+            usuario.Ativo = false;
             await context.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }

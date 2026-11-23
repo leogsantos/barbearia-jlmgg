@@ -25,7 +25,6 @@ BEGIN
         RETURN;
     END
 
-    -- Insere o agendamento
     INSERT INTO Agendamento (
         UsuarioId, 
         BarbeiroId, 
@@ -43,12 +42,15 @@ BEGIN
         @BarbeiroId, 
         @ServicoId, 
         @DataHora, 
-        'Pendente', 
+        'Confirmado',
         @ValorTotal, 
         @NomeCliente, 
         @TelefoneCliente, 
         @Observacoes, 
-        GETDATE()
+        CONVERT(datetime2(7), SYSUTCDATETIME() AT TIME ZONE 'UTC'
+            AT TIME ZONE 'E. South America Standard Time')
     );
+
+    SELECT CONVERT(INT, SCOPE_IDENTITY()) AS AgendamentoId;
 END
 GO

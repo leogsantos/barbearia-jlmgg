@@ -31,9 +31,9 @@ Copie `.env.example` para `.env` antes de qualquer um dos dois fluxos abaixo.
 
 ### Opção 1 — VS Code + Dev Container (recomendado)
 
-1. Abra a pasta no VS Code com a extensão **Dev Containers** instalada.
-2. "Reopen in Container" — isso sobe `db` (SQL Server), `mail` (Mailpit) e o container de desenvolvimento.
-3. No terminal do container: `dotnet run --project src/BarberShop.Api` e `dotnet run --project src/BarberShop.Web`. A connection string já vem do container (não precisa de user-secrets).
+1. Defina `BARBER_APP_PASSWORD` no `.env` (por exemplo, `openssl rand -base64 48`) e, na raiz, execute `docker compose --profile provision up -d db-provision`. Isso inicia o SQL Server e provisiona o login restrito.
+2. Abra a pasta no VS Code com a extensão **Dev Containers** instalada e escolha "Reopen in Container".
+3. No terminal do container, execute `dotnet run --project src/BarberShop.Api` e, em outro terminal, `dotnet run --project src/BarberShop.Web`. O Compose fornece a conexão restrita. A API usa a conexão administrativa apenas para migrations e seed.
 
 O container traz .NET 10, `dotnet-ef`, GitHub CLI e Flutter (versão fixa em `.devcontainer/post-create.sh`). Faltou alguma ferramenta? Adicione no `devcontainer.json` ou no `post-create.sh` e faça commit, para todo mundo ter o mesmo ambiente. O build do container usa `.container/` (veja `Directory.Build.props`), então não briga com o Visual Studio.
 
@@ -41,11 +41,12 @@ O container traz .NET 10, `dotnet-ef`, GitHub CLI e Flutter (versão fixa em `.d
 
 ### Opção 2 — Visual Studio (sem devcontainer)
 
-1. Suba só a infraestrutura: `docker compose up db mail`
+1. Defina `BARBER_APP_PASSWORD` no `.env` e suba o banco com o provisionamento: `docker compose --profile provision up -d db-provision`.
 2. Guarde a connection string (com a senha do `.env`) nos user-secrets, uma vez só. O valor de `Password` é o `MSSQL_SA_PASSWORD` do seu `.env`:
    ```bash
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost,1433;Database=BarbeariaJLMGG;User Id=sa;Password=SUA_SENHA;TrustServerCertificate=True;" --project src/BarberShop.Api
    ```
+   Configure também `ConnectionStrings:RestrictedConnection` nos user-secrets com `barber_app_user` e `BARBER_APP_PASSWORD`. Não grave essa connection string no repositório.
    Se a porta 1433 já estiver ocupada na sua máquina (ex: SQL Server instalado no Windows), mude `DB_PORT` no `.env` (ex: `14330`), rode `docker compose up -d db` de novo e use essa porta no `Server=` (e `127.0.0.1` no lugar de `localhost` se der timeout).
    Os dois projetos compartilham o mesmo `UserSecretsId`, então um comando vale para ambos. A senha nunca vai para o repositório.
 3. Abra `barbearia-jlmgg.slnx` no Visual Studio e rode `BarberShop.Api` (a primeira execução cria as tabelas via migrations) e `BarberShop.Web`.
@@ -74,6 +75,7 @@ As credenciais do administrador são lidas das configurações da aplicação ou
 
 Pré-requisito: `.env` criado (`cp .env.example .env`) e o Docker Desktop aberto. Para este modo, preencha também no `.env`:
 
+- `BARBER_APP_PASSWORD`: senha forte para o login de runtime `barber_app_user`;
 - `Jwt__Key`: chave aleatória com 32 caracteres ou mais (a Api não sobe sem ela);
 - `AdminSettings__Password`: senha do admin criado pelo seed.
 
