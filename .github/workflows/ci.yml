@@ -23,6 +23,26 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # SQL Server descartável: sem ele, SqlServerIntegrationTests é pulado e
+    # triggers/procedures ficam sem teste. Senha muda a cada execução.
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "Ci#Barbearia1-${{ github.run_id }}"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 20s
+    env:
+      MSSQL_SA_PASSWORD: "Ci#Barbearia1-${{ github.run_id }}"
+      # O teste só aceita bancos com prefixo BarberShopPr34Tests.
+      BARBERSHOP_TEST_SQLSERVER: "Server=localhost,1433;Database=BarberShopPr34Tests_CI;User Id=sa;Password=Ci#Barbearia1-${{ github.run_id }};TrustServerCertificate=True;"
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -39,6 +59,13 @@ jobs:
 
       - name: Restaurar as dependências
         run: dotnet restore barbearia-jlmgg.slnx
+
+      # O database update cria o banco se ele ainda não existir.
+      - name: Criar e migrar o banco de teste
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project src/BarberShop.Core --startup-project src/BarberShop.Api \
+            --connection "$BARBERSHOP_TEST_SQLSERVER"
 
       # Precisa rodar na raiz da solution: o runner Microsoft.Testing.Platform vem do
       # global.json. Rodar só `dotnet test` dentro de tests/ termina com código 5
