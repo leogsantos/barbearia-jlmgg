@@ -17,12 +17,16 @@ BEGIN
         RETURN;
     END
 
-    -- 2. Verifica se o barbeiro já possui agendamento no mesmo horário (conflito)
+    -- 2. Verifica se o barbeiro já possui agendamento ativo no mesmo horário (conflito)
     IF EXISTS (
         SELECT 1 
         FROM Agendamento a
-        INNER JOIN inserted i ON a.BarbeiroId = i.BarbeiroId AND a.DataHora = i.DataHora
+        INNER JOIN inserted i 
+            ON a.BarbeiroId = i.BarbeiroId 
+           AND a.DataHora = i.DataHora
         WHERE a.AgendamentoId <> i.AgendamentoId
+          AND a.Status <> 'Cancelado'
+          AND i.Status <> 'Cancelado'
     )
     BEGIN
         RAISERROR('Erro no Trigger: O barbeiro já possui um agendamento confirmado neste horário exato.', 16, 1);
