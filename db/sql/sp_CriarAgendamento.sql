@@ -43,12 +43,14 @@ BEGIN
         @BarbeiroId, 
         @ServicoId, 
         @DataHora, 
-        'Pendente', 
+        'Confirmado', 
         @ValorTotal, 
         @NomeCliente, 
         @TelefoneCliente, 
         @Observacoes, 
         GETDATE()
     );
+
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
 END
 GO
