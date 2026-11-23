@@ -11,6 +11,11 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    DECLARE @AgoraBrt DATETIME2 = CAST(
+        SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'E. South America Standard Time'
+        AS DATETIME2
+    );
+
     IF EXISTS (
         SELECT 1 
         FROM Agendamento 
@@ -25,7 +30,6 @@ BEGIN
         RETURN;
     END
 
-    -- Insere o agendamento
     INSERT INTO Agendamento (
         UsuarioId, 
         BarbeiroId, 
@@ -43,12 +47,14 @@ BEGIN
         @BarbeiroId, 
         @ServicoId, 
         @DataHora, 
-        'Pendente', 
+        'Confirmado',
         @ValorTotal, 
         @NomeCliente, 
         @TelefoneCliente, 
         @Observacoes, 
-        GETDATE()
+        @AgoraBrt
     );
+
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
 END
 GO

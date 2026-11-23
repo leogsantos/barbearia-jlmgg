@@ -22,7 +22,7 @@ SQLite valida os fluxos relacionais portáveis. Estes testes não demonstram o f
 
 ## Integração com SQL Server
 
-`SqlServerIntegrationTests` exige um banco descartável já criado e migrado. O nome precisa começar com `BarberShopPr34Tests`; o teste não cria, apaga ou migra bancos. Cada execução insere referências próprias e deixa os dados para conferência.
+`SqlServerIntegrationTests` exige um banco descartável já criado e migrado. O nome precisa começar com `BarberShopPr34Tests`; os testes não criam, apagam ou migram bancos. O cenário da procedure cria referências temporárias e remove todos os registros criados, mesmo quando uma asserção falha. O cenário HTTP mantém os próprios dados no banco para conferência.
 
 Na raiz da solução, configure uma conexão SQL Server de teste (container ou LocalDB) e aplique as migrations antes da execução:
 
@@ -32,7 +32,24 @@ dotnet ef database update --project src/BarberShop.Core --startup-project src/Ba
 dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj -- --filter-class '*SqlServerIntegrationTests'
 ```
 
-O teste verifica migrations, triggers ativas e índice; faz login e cria uma reserva sem enviar nome/telefone, com `201` e `Location`; rejeita sobreposição e data passada; remarca; nega alteração e cancelamento por outro cliente; cancela e consulta o histórico produzido pela trigger. Sem a variável, esse caso fica explicitamente ignorado. Os demais testes continuam independentes de SQL Server.
+O cenário da procedure exige SQL Server em UTC e a migration `20261123031715_AlinharFusoHorarioBrasiliaAgendamento`. Ele tenta criar um agendamento um minuto no passado (espera erro e nenhuma linha), depois um minuto no futuro (confere o `Id`, `Confirmado`, `DataHora` e `DataCriacao` em Brasília) e limpa seus registros em `finally`. O teste também verifica o fuso do servidor. O cenário HTTP verifica migrations, triggers ativas e índice; faz login e cria uma reserva sem enviar nome/telefone, com `201` e `Location`; rejeita sobreposição e data passada; remarca; nega alteração e cancelamento por outro cliente; cancela e consulta o histórico produzido pela trigger. Sem a variável, esses casos ficam explicitamente ignorados. Os demais testes continuam independentes de SQL Server.
+
+No Bash (por exemplo, no devcontainer), suba o SQL Server se necessário e crie primeiro o banco descartável com uma conta administrativa conectada ao `master`:
+
+```sql
+CREATE DATABASE BarberShopPr34Tests_Brasilia;
+```
+
+Use `db,1433` como servidor de dentro do devcontainer e `localhost,1433` quando executar no host. Depois configure a conexão sem colocar a senha no repositório, aplique as migrations e rode somente o cenário do fuso:
+
+```bash
+docker compose up -d db
+export BARBERSHOP_TEST_SQLSERVER='Server=db,1433;Database=BarberShopPr34Tests_Brasilia;User Id=sa;Password=SUA_SENHA;TrustServerCertificate=True;'
+dotnet ef database update --project src/BarberShop.Core --startup-project src/BarberShop.Api --connection "$BARBERSHOP_TEST_SQLSERVER"
+dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj -- --filter-method '*Stored_procedure_uses_Brasilia_time_when_sql_server_is_UTC'
+```
+
+Use uma senha apenas local e uma conta com permissão para inserir e excluir os registros temporários do teste. O teste não cria nem apaga o banco.
 
 ## Tela de recuperação e controllers Web
 
@@ -46,6 +63,6 @@ node --test tests/password-reset.test.cjs
 
 Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, correção de e-mail, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas. O CI (`.github/workflows/ci.yml`) roda as suítes .NET e JavaScript no job `test`; o job `docker` só roda depois que `build` e `test` passam. A integração com SQL Server continua fora do CI.
 
-Esse cenário cobre o caminho EF da aplicação. Não declara alinhadas as regras da procedure `sp_CriarAgendamento`, o fuso da trigger ou a reutilização de horário cancelado. O SQL desses objetos permanece com o responsável pelo banco. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
+O teste da procedure cobre o caminho SQL Server real para `sp_CriarAgendamento` e `trg_ValidaAgendamento`; os demais cenários SQLite continuam cobrindo o caminho EF da aplicação. O SQL de produção continua versionado nas migrations e nos scripts de `db/sql/`. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
 
 Fontes de configuração: [testes de integração ASP.NET Core 10](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [testes com SQLite](https://learn.microsoft.com/en-us/ef/core/testing/testing-without-the-database), [limites dos provedores de teste](https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy).
