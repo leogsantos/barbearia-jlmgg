@@ -22,7 +22,7 @@ SQLite valida os fluxos relacionais portáveis. Estes testes não demonstram o f
 
 ## Integração com SQL Server
 
-Os testes SQL Server exigem um banco já criado e migrado. Por padrão, o nome precisa começar com `BarberShopPr34Tests`; os testes não criam, apagam ou migram bancos. O cenário da procedure cria referências temporárias e remove os registros criados, mesmo quando uma asserção falha. O cenário HTTP anterior mantém dados no banco para conferência. `RestrictedSqlServerIntegrationTests` limpa os registros que cria com a conexão administrativa.
+Os testes SQL Server exigem um banco já criado e migrado. Por padrão, o nome precisa começar com `BarberShopPr34Tests`; os testes não criam, apagam ou migram bancos. A migration `CriarProcedureAgendamentosPorBarbeiro` cria a procedure `sp_AgendamentosPorBarbeiro` com `CREATE OR ALTER` e a remove no `Down`. `RestrictedSqlServerIntegrationTests` verifica que a migration foi aplicada e executa a procedure com um barbeiro/data de teste, conferindo que o agendamento criado é retornado. O teste tenta remover os registros que cria com a conexão administrativa no `finally`; a execução anterior `SqlServerIntegrationTests` mantém seus dados para conferência.
 
 Na raiz da solução, crie o banco de teste, configure conexões diferentes para migrations e execução da aplicação e aplique as migrations somente com o login administrativo:
 

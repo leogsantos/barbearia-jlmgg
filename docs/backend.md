@@ -37,7 +37,7 @@ Em Development, a API executa `DbInitializer` com `DefaultConnection` quando `Da
 
 O Compose provisiona o login SQL a partir de `BARBER_APP_PASSWORD`, sem senha embutida no script ou na migration. Configure essa variável no `.env` e execute `docker compose --profile provision up -d db-provision` antes de iniciar `dotnet run` no devcontainer; no perfil `deploy`, o serviço de provisionamento é pré-requisito da API. A migration `ProvisionarBarberAppRole`, executada pela conexão administrativa, mapeia o login no banco, associa-o à role `barber_app_role` e concede apenas `SELECT`, `INSERT` e `UPDATE` nas tabelas operacionais, `SELECT` no histórico e `EXECUTE` nas procedures de agendamento. Exclusões administrativas de usuário, barbeiro e serviço são desativação lógica para não exigir `DELETE`.
 
-O ambiente de trabalho atual não disponibiliza Docker nem uma conexão SQL Server; portanto o provisionamento, as permissões efetivas e os fluxos ponta a ponta ainda precisam ser executados no banco descartável. Até essa validação, trate o usuário restrito como melhoria futura no deployment e não como prova de que uma instância já está operando sem `sa`. Os comandos e variáveis dos testes estão em [tests/BarberShop.Tests/README.md](../tests/BarberShop.Tests/README.md).
+O teste ponta a ponta `RestrictedSqlServerIntegrationTests` foi executado com sucesso em SQL Server local nos bancos `BarberShopPr34Tests` e `BarbeariaJLMGG`; confira o [registro e os passos de validação](../tests/BarberShop.Tests/README.md). Essa validação cobre o login restrito e os fluxos do teste, não uma implantação em produção.
 
 ```powershell
 dotnet restore barbearia-jlmgg.slnx
@@ -77,6 +77,6 @@ O [guia dos testes](../tests/BarberShop.Tests/README.md) explica a execução co
 
 O [guia do contrato](api.md) aponta para o Swagger como referência das rotas, DTOs e respostas, conforme a decisão da issue #6. A tela de recuperação solicita o e-mail real e envia o código junto com a nova senha; só mostra sucesso após a confirmação do servidor. A etapa intermediária confere o formato de seis dígitos, e o Core valida o valor, a validade e o uso único ao salvar. “Alterar e-mail” encerra o pedido da tela, limpa código/senhas e volta ao primeiro passo; o endereço corrigido só passa a valer após um novo envio.
 
-O banco conserva as migrations anteriores de recuperação por compatibilidade. A migration `ProvisionarBarberAppRole` configura a role de runtime e a procedure `sp_AgendamentosPorBarbeiro`; `sp_CriarAgendamento` mantém sua definição na migration de fuso. O login de servidor é criado separadamente pelo script do Compose.
+O banco conserva as migrations anteriores de recuperação por compatibilidade. A migration `ProvisionarBarberAppRole` configura a role de runtime. A migration `CriarProcedureAgendamentosPorBarbeiro` cria `sp_AgendamentosPorBarbeiro`, e seu `Down` a remove; `sp_CriarAgendamento` mantém sua definição na migration de fuso. A API e a Web não chamam diretamente `sp_AgendamentosPorBarbeiro`; ela é mantida como objeto SQL do banco e coberta pelo teste de integração restrito. O login de servidor é criado separadamente pelo script do Compose.
 
 Os textos acadêmicos de Guilherme estão separados em [etapa 4](textos/etapa-4.md) e [etapa 6](textos/etapa-6.md). Este guia descreve a implementação e não declara todas as issues ou a revisão do PR concluídas.
