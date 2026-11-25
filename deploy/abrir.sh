@@ -3,6 +3,8 @@
 # Uso (na pasta deploy): ./abrir.sh
 set -euo pipefail
 cd "$(dirname "$0")"
+# Imagem velha roda migrations velhas; sem login/rede, segue com as locais.
+docker compose pull || echo "Aviso: nao deu para baixar as imagens novas (docker login ghcr.io?). Usando as locais." >&2
 docker compose up -d
 
 echo "Esperando a API subir (a primeira vez cria o banco)..."

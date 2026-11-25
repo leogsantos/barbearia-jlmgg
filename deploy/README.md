@@ -111,7 +111,7 @@ curl http://localhost:5174/health
 
 Resposta `{"status":"ok"}` = pronta. (No PowerShell antigo, `curl` pode se comportar diferente; basta abrir http://localhost:5174/health no navegador.)
 
-**Atalho:** em vez de `docker compose up -d`, o script `abrir.ps1` cria `deploy/.env` se necessário e gera automaticamente uma senha aleatória local para `BARBER_APP_PASSWORD` quando ela estiver vazia. Depois sobe os containers, espera a Api ficar pronta e abre as quatro páginas no navegador. O `.env` é ignorado pelo Git; os demais valores continuam sendo os padrões de demonstração do Compose.
+**Atalho:** em vez de `docker compose up -d`, o script `abrir.ps1` cria `deploy/.env` se necessário e gera automaticamente uma senha aleatória local para `BARBER_APP_PASSWORD` quando ela estiver vazia. Depois baixa as imagens mais novas (se o download falhar, avisa e usa as locais), sobe os containers, espera a Api ficar pronta e abre as quatro páginas no navegador. O `.env` é ignorado pelo Git; os demais valores continuam sendo os padrões de demonstração do Compose.
 
 ```powershell
 .\abrir.ps1
