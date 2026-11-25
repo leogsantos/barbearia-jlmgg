@@ -11,6 +11,11 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    DECLARE @AgoraBrt DATETIME2 = CAST(
+        SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'E. South America Standard Time'
+        AS DATETIME2
+    );
+
     IF EXISTS (
         SELECT 1 
         FROM Agendamento 
@@ -47,10 +52,9 @@ BEGIN
         @NomeCliente, 
         @TelefoneCliente, 
         @Observacoes, 
-        CONVERT(datetime2(7), SYSUTCDATETIME() AT TIME ZONE 'UTC'
-            AT TIME ZONE 'E. South America Standard Time')
+        @AgoraBrt
     );
 
-    SELECT CONVERT(INT, SCOPE_IDENTITY()) AS AgendamentoId;
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
 END
 GO

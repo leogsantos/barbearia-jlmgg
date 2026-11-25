@@ -22,23 +22,41 @@ SQLite valida os fluxos relacionais portáveis. Estes testes não demonstram o f
 
 ## Integração com SQL Server
 
-Os testes SQL Server exigem um banco já criado e migrado. Por padrão, o nome precisa começar com `BarberShopPr34Tests`; os testes não criam, apagam ou migram bancos. A migration `CriarProcedureAgendamentosPorBarbeiro` cria a procedure `sp_AgendamentosPorBarbeiro` com `CREATE OR ALTER` e a remove no `Down`. `RestrictedSqlServerIntegrationTests` verifica que a migration foi aplicada e executa a procedure com um barbeiro/data de teste, conferindo que o agendamento criado é retornado. O teste tenta remover os registros que cria com a conexão administrativa no `finally`; a execução anterior `SqlServerIntegrationTests` mantém seus dados para conferência.
+Os testes SQL Server exigem um banco descartável já criado e migrado, com nome começando por `BarberShopPr34Tests`; os testes não criam, apagam nem migram bancos. `SqlServerIntegrationTests` usa só a conexão administrativa (`BARBERSHOP_TEST_SQLSERVER`). `RestrictedSqlServerIntegrationTests` usa duas: a administrativa, para preparar e limpar os dados, e a do `barber_app_user`, com a qual sobem a API e a Web. O cenário da procedure remove os registros que cria, mesmo quando uma asserção falha; o cenário HTTP mantém os próprios dados no banco para conferência.
 
 Na raiz da solução, crie o banco de teste, configure conexões diferentes para migrations e execução da aplicação e aplique as migrations somente com o login administrativo:
 
 ```powershell
 $env:BARBERSHOP_TEST_SQLSERVER_ADMIN = 'Server=SEU_SERVIDOR;Database=BarberShopPr34Tests_REVISAO;User Id=sa;Password=SENHA_ADMIN;TrustServerCertificate=True;'
+$env:BARBERSHOP_TEST_SQLSERVER = $env:BARBERSHOP_TEST_SQLSERVER_ADMIN
 $env:BARBERSHOP_TEST_SQLSERVER_RESTRICTED = 'Server=SEU_SERVIDOR;Database=BarberShopPr34Tests_REVISAO;User Id=barber_app_user;Password=SENHA_RESTRITA;TrustServerCertificate=True;'
 dotnet ef database update --project src/BarberShop.Core --startup-project src/BarberShop.Api --connection $env:BARBERSHOP_TEST_SQLSERVER_ADMIN
 dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj --filter-class '*SqlServerIntegrationTests'
 dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj --filter-class '*RestrictedSqlServerIntegrationTests'
 ```
 
-`SqlServerIntegrationTests` cobre migrations, triggers e índice, além dos fluxos HTTP existentes. `RestrictedSqlServerIntegrationTests` exige que a segunda conexão seja exatamente `barber_app_user`, verifica a identidade efetiva e os privilégios, executa cadastro, login e recuperação pela API, autenticação e recuperação pela Web, grava agendamentos e executa as procedures como usuário restrito. Seu `finally` remove os dados de teste via conexão administrativa. Sem as variáveis, esses casos são explicitamente ignorados. Os demais testes continuam independentes de SQL Server.
+O cenário da procedure exige SQL Server em UTC e a migration `20261123031715_AlinharFusoHorarioBrasiliaAgendamento`. Ele tenta criar um agendamento um minuto no passado (espera erro e nenhuma linha), depois um minuto no futuro (confere o `Id`, `Confirmado`, `DataHora` e `DataCriacao` em Brasília). Depois confere que remarcar para o passado é rejeitado e que um atendimento já passado pode ser atualizado (marcado como `Concluido`) sem mudar a data. Limpa seus registros em `finally`. Se o servidor não estiver em UTC (por exemplo, LocalDB no Brasil), o cenário é ignorado. O cenário HTTP verifica migrations, triggers ativas e índice; faz login e cria uma reserva sem enviar nome/telefone, com `201` e `Location`; rejeita sobreposição e data passada; remarca; nega alteração e cancelamento por outro cliente; cancela e consulta o histórico produzido pela trigger. Sem a variável, esses casos ficam explicitamente ignorados. Os demais testes continuam independentes de SQL Server.
+
+`SqlServerIntegrationTests` cobre migrations, triggers e índice, além dos fluxos HTTP existentes. `RestrictedSqlServerIntegrationTests` exige que a segunda conexão use o login `barber_app_user`, verifica a identidade efetiva e os privilégios, executa cadastro, login e recuperação pela API, autenticação e recuperação pela Web, grava agendamentos e executa as procedures como usuário restrito. Seu `finally` remove os dados de teste via conexão administrativa. Sem as variáveis, esses casos são explicitamente ignorados. Os demais testes continuam independentes de SQL Server.
 
 Por segurança, `RestrictedSqlServerIntegrationTests` só aceita por padrão bancos com prefixo `BarberShopPr34Tests`. Para executá-lo em outro banco, defina `BARBERSHOP_TEST_SQLSERVER_ALLOW_DATABASE` com o nome exato do banco (por exemplo, `BarbeariaJLMGG`) na sessão do teste. Essa autorização não roda migrations; aplique-as separadamente com a conexão administrativa. O teste cria registros temporários e tenta removê-los no `finally`; uma falha de processo ou conexão pode deixar resíduos. Não use essa opção para `SqlServerIntegrationTests`.
 
-**Validação realizada em 23/11/2026:** `RestrictedSqlServerIntegrationTests` passou primeiro no banco descartável `BarberShopPr34Tests` e, após aplicar as migrations com a conexão administrativa, também no banco principal `BarbeariaJLMGG`. A execução no banco principal validou a identidade e permissões de `barber_app_user`, os fluxos de autenticação e recuperação na API e Web, agendamentos e procedures; também verificou que `sp_CriarAgendamento` retorna o ID, grava `Status = 'Confirmado'` e usa horário de Brasília em `DataCriacao`. A migration `PreservarConfirmadoEFusoBrtNaProcedure` foi aplicada antes dessa execução. Cada execução reportou 1 aprovado, 0 falhas e 0 ignorados. `SqlServerIntegrationTests` não foi executado nessa validação.
+No Bash (por exemplo, no devcontainer), suba o SQL Server se necessário e crie primeiro o banco descartável com uma conta administrativa conectada ao `master`:
+
+```sql
+CREATE DATABASE BarberShopPr34Tests_Brasilia;
+```
+
+Use `db,1433` como servidor de dentro do devcontainer e `localhost,1433` quando executar no host. Depois configure a conexão sem colocar a senha no repositório, aplique as migrations e rode somente o cenário do fuso:
+
+```bash
+docker compose up -d db
+export BARBERSHOP_TEST_SQLSERVER='Server=db,1433;Database=BarberShopPr34Tests_Brasilia;User Id=sa;Password=SUA_SENHA;TrustServerCertificate=True;'
+dotnet ef database update --project src/BarberShop.Core --startup-project src/BarberShop.Api --connection "$BARBERSHOP_TEST_SQLSERVER"
+dotnet test --project tests/BarberShop.Tests/BarberShop.Tests.csproj -- --filter-method '*Stored_procedure_uses_Brasilia_time_when_sql_server_is_UTC'
+```
+
+Use uma senha apenas local e uma conta com permissão para inserir e excluir os registros temporários do teste. O teste não cria nem apaga o banco.
 
 ## Tela de recuperação e controllers Web
 
@@ -52,6 +70,6 @@ node --test tests/password-reset.test.cjs
 
 Esses casos executam o script com DOM e transporte controlados: código informado, resposta de erro, falha de rede, reenvio, correção de e-mail, campos limpos e cliques repetidos. A entrega ao Mailpit e a apresentação da página no navegador são verificações separadas. O CI (`.github/workflows/ci.yml`) roda as suítes .NET e JavaScript no job `test`; o job `docker` só roda depois que `build` e `test` passam. No CI, o job `test` sobe um SQL Server 2022 (em UTC) como service, cria `BarberShopPr34Tests_CI`, aplica as migrations e define `BARBERSHOP_TEST_SQLSERVER`, então `SqlServerIntegrationTests` roda em vez de ser ignorado.
 
-O cenário `SqlServerIntegrationTests` cobre o caminho EF da aplicação. O cenário separado `RestrictedSqlServerIntegrationTests` também chama as procedures como `barber_app_user` e verifica que `sp_CriarAgendamento` retorna o ID, grava `Confirmado` e usa horário de Brasília em `DataCriacao`. Ele não substitui testes específicos para todas as regras da trigger nem para reutilização de horário cancelado. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza.
+O teste da procedure cobre o caminho SQL Server real para `sp_CriarAgendamento` e `trg_ValidaAgendamento`; os demais cenários SQLite continuam cobrindo o caminho EF da aplicação. O SQL de produção continua versionado nas migrations e nos scripts de `db/sql/`. Os avisos NuGet da biblioteca de scaffolding Web e xUnit1051 existentes também continuam fora desta limpeza. `RestrictedSqlServerIntegrationTests` também executa as procedures como `barber_app_user`.
 
 Fontes de configuração: [testes de integração ASP.NET Core 10](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [testes com SQLite](https://learn.microsoft.com/en-us/ef/core/testing/testing-without-the-database), [limites dos provedores de teste](https://learn.microsoft.com/en-us/ef/core/testing/choosing-a-testing-strategy).
