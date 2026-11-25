@@ -1,6 +1,32 @@
 ﻿# Sobe tudo, espera a API ficar pronta e abre o app, o site, o Swagger e o Mailpit.
 # Uso (PowerShell, na pasta deploy): .\abrir.ps1
 Set-Location $PSScriptRoot
+$envFile = Join-Path $PSScriptRoot ".env"
+if (-not (Test-Path $envFile)) {
+    Copy-Item (Join-Path $PSScriptRoot ".env.example") $envFile
+}
+
+# O Compose exige esta senha para provisionar o login restrito do banco.
+# O .env é local e ignorado pelo Git; gere um valor aleatório se estiver vazio.
+$envLines = @(Get-Content $envFile)
+$passwordLine = $envLines | Where-Object { $_ -match '^\s*BARBER_APP_PASSWORD\s*=' } | Select-Object -First 1
+if (-not $passwordLine -or $passwordLine -match '^\s*BARBER_APP_PASSWORD\s*=\s*(#.*)?$') {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $password = "Aa1!$([BitConverter]::ToString($bytes).Replace('-', ''))"
+
+    if ($passwordLine) {
+        $envLines = @($envLines | ForEach-Object {
+            if ($_ -match '^\s*BARBER_APP_PASSWORD\s*=') { "BARBER_APP_PASSWORD=$password" } else { $_ }
+        })
+    } else {
+        $envLines += "BARBER_APP_PASSWORD=$password"
+    }
+    Set-Content -Path $envFile -Value $envLines -Encoding ASCII
+    Write-Host "Senha local BARBER_APP_PASSWORD criada em deploy/.env."
+}
+
 docker compose up -d
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

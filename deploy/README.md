@@ -111,7 +111,7 @@ curl http://localhost:5174/health
 
 Resposta `{"status":"ok"}` = pronta. (No PowerShell antigo, `curl` pode se comportar diferente; basta abrir http://localhost:5174/health no navegador.)
 
-**Atalho:** em vez de `docker compose up -d`, o script `abrir.ps1` faz tudo isso, espera a Api ficar pronta e abre as quatro páginas no navegador:
+**Atalho:** em vez de `docker compose up -d`, o script `abrir.ps1` cria `deploy/.env` se necessário e gera automaticamente uma senha aleatória local para `BARBER_APP_PASSWORD` quando ela estiver vazia. Depois sobe os containers, espera a Api ficar pronta e abre as quatro páginas no navegador. O `.env` é ignorado pelo Git; os demais valores continuam sendo os padrões de demonstração do Compose.
 
 ```powershell
 .\abrir.ps1
@@ -151,7 +151,7 @@ $env:TAG = "sha-abc1234"; docker compose up -d
 
 ## Trocar senhas ou versão (opcional)
 
-Copie `.env.example` para `.env` (na mesma pasta) e edite os valores. Sem o `.env`, valem os de demonstração.
+Para personalizar os demais valores, copie `.env.example` para `.env` (na mesma pasta) e edite. O `abrir.ps1` mantém qualquer `BARBER_APP_PASSWORD` que já esteja preenchida e só gera uma senha quando ela estiver vazia. Sem o `.env`, valem os valores de demonstração do Compose.
 
 ```powershell
 Copy-Item .env.example .env
