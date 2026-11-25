@@ -1,5 +1,6 @@
 extern alias Api;
 
+using System.Data;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -22,6 +23,148 @@ namespace BarberShop.Tests;
 
 public sealed class SqlServerIntegrationTests
 {
+    [Fact]
+    public async Task Stored_procedure_uses_Brasilia_time_when_sql_server_is_UTC()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("BARBERSHOP_TEST_SQLSERVER");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Skip("Defina BARBERSHOP_TEST_SQLSERVER para um banco descartável já migrado com prefixo BarberShopPr34Tests.");
+
+        var parsed = new SqlConnectionStringBuilder(connectionString!);
+        Assert.True(parsed.InitialCatalog.StartsWith("BarberShopPr34Tests", StringComparison.Ordinal),
+            "Este teste só aceita um banco descartável com prefixo BarberShopPr34Tests.");
+        Assert.True(string.IsNullOrEmpty(parsed.AttachDBFilename), "O teste não aceita anexar arquivos de banco.");
+
+        var ct = TestContext.Current.CancellationToken;
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connectionString).Options;
+        await using var db = new AppDbContext(options);
+        var migrations = await db.Database.GetAppliedMigrationsAsync(ct);
+        Assert.Contains("20261123031715_AlinharFusoHorarioBrasiliaAgendamento", migrations);
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        using (var timezoneCommand = new SqlCommand("SELECT DATEPART(TZOFFSET, SYSDATETIMEOFFSET())", connection))
+        {
+            // Fora de UTC (ex.: LocalDB no Brasil) o cenário não reproduz o bug do Docker.
+            if ((int)(await timezoneCommand.ExecuteScalarAsync(ct))! != 0)
+                Assert.Skip("Este cenário exige SQL Server em UTC, como no Docker.");
+        }
+
+        var suffix = Guid.NewGuid().ToString("N");
+        var user = new Usuario
+        {
+            Nome = "Cliente fuso " + suffix,
+            Email = $"fuso-{suffix}@tests.example",
+            Telefone = "11999999999",
+            TipoUsuario = "Cliente",
+            Ativo = true
+        };
+        var category = new CategoriaServico { Nome = "Fuso " + suffix, Ativo = true };
+        var barber = new Barbeiro { Nome = "Barbeiro fuso " + suffix, Iniciais = "FUS", Ativo = true };
+        var service = new Servico
+        {
+            Nome = "Serviço fuso " + suffix, Categoria = category, Preco = 45m, DuracaoMinutos = 30, Ativo = true
+        };
+        db.AddRange(user, category, barber, service);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+
+            var pastTime = DateTime.SpecifyKind((await ReadBrasiliaNowAsync(connection, ct)).AddMinutes(-1), DateTimeKind.Unspecified);
+            using (var pastCommand = CreateBookingCommand(connection, user, barber, service, pastTime))
+                await Assert.ThrowsAsync<SqlException>(() => pastCommand.ExecuteScalarAsync(ct));
+
+            Assert.Equal(0, await CountTestBookingsAsync(connection, user.UsuarioId, barber.BarbeiroId, ct));
+
+            var futureTime = DateTime.SpecifyKind((await ReadBrasiliaNowAsync(connection, ct)).AddMinutes(1), DateTimeKind.Unspecified);
+            int bookingId;
+            using (var futureCommand = CreateBookingCommand(connection, user, barber, service, futureTime))
+                bookingId = Assert.IsType<int>(await futureCommand.ExecuteScalarAsync(ct));
+
+            Assert.True(bookingId > 0);
+            DateTime savedDateTime;
+            DateTime savedCreationTime;
+            string savedStatus;
+            using (var readCommand = new SqlCommand(
+                "SELECT DataHora, DataCriacao, Status FROM dbo.Agendamento WHERE AgendamentoId = @Id AND UsuarioId = @UsuarioId",
+                connection))
+            {
+                readCommand.Parameters.Add("@Id", SqlDbType.Int).Value = bookingId;
+                readCommand.Parameters.Add("@UsuarioId", SqlDbType.Int).Value = user.UsuarioId;
+                await using var reader = await readCommand.ExecuteReaderAsync(ct);
+                Assert.True(await reader.ReadAsync(ct), "A procedure retornou um Id sem persistir o agendamento.");
+                savedDateTime = reader.GetDateTime(0);
+                savedCreationTime = reader.GetDateTime(1);
+                savedStatus = reader.GetString(2);
+            }
+
+            Assert.Equal(futureTime, savedDateTime);
+            Assert.Equal("Confirmado", savedStatus);
+            var brasiliaAfterInsert = await ReadBrasiliaNowAsync(connection, ct);
+            Assert.InRange((brasiliaAfterInsert - savedCreationTime).TotalSeconds, -5, 120);
+
+            // Remarcar para o passado continua proibido.
+            using (var moveToPast = new SqlCommand(
+                "UPDATE dbo.Agendamento SET DataHora = @DataHora WHERE AgendamentoId = @Id", connection))
+            {
+                moveToPast.Parameters.Add("@DataHora", SqlDbType.DateTime2).Value = pastTime;
+                moveToPast.Parameters.Add("@Id", SqlDbType.Int).Value = bookingId;
+                await Assert.ThrowsAsync<SqlException>(() => moveToPast.ExecuteNonQueryAsync(ct));
+            }
+
+            // Atendimento que já passou pode ser atualizado sem mudar a data. O trigger fica
+            // desligado só dentro da transação, então volta ligado mesmo se algo falhar.
+            using (var insertPast = new SqlCommand("""
+                SET XACT_ABORT ON;
+                BEGIN TRANSACTION;
+                DISABLE TRIGGER dbo.trg_ValidaAgendamento ON dbo.Agendamento;
+                INSERT INTO dbo.Agendamento (UsuarioId, BarbeiroId, ServicoId, DataHora, Status, ValorTotal,
+                    NomeCliente, TelefoneCliente, DataCriacao)
+                VALUES (@UsuarioId, @BarbeiroId, @ServicoId, DATEADD(DAY, -2, @Agora), 'Confirmado', 45,
+                    @Nome, @Telefone, @Agora);
+                DECLARE @PastId INT = CAST(SCOPE_IDENTITY() AS INT);
+                ENABLE TRIGGER dbo.trg_ValidaAgendamento ON dbo.Agendamento;
+                COMMIT;
+                SELECT @PastId;
+                """, connection))
+            {
+                insertPast.Parameters.Add("@UsuarioId", SqlDbType.Int).Value = user.UsuarioId;
+                insertPast.Parameters.Add("@BarbeiroId", SqlDbType.Int).Value = barber.BarbeiroId;
+                insertPast.Parameters.Add("@ServicoId", SqlDbType.Int).Value = service.ServicoId;
+                insertPast.Parameters.Add("@Agora", SqlDbType.DateTime2).Value = await ReadBrasiliaNowAsync(connection, ct);
+                insertPast.Parameters.Add("@Nome", SqlDbType.NVarChar, 100).Value = user.Nome;
+                insertPast.Parameters.Add("@Telefone", SqlDbType.NVarChar, 20).Value = user.Telefone;
+                var pastId = (int)(await insertPast.ExecuteScalarAsync(ct))!;
+
+                using var conclude = new SqlCommand(
+                    "UPDATE dbo.Agendamento SET Status = 'Concluido' WHERE AgendamentoId = @Id", connection);
+                conclude.Parameters.Add("@Id", SqlDbType.Int).Value = pastId;
+                Assert.Equal(1, await conclude.ExecuteNonQueryAsync(ct));
+            }
+        }
+        finally
+        {
+            if (user.UsuarioId > 0)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.AgendamentoHistorico WHERE AgendamentoId IN (SELECT AgendamentoId FROM dbo.Agendamento WHERE UsuarioId = {user.UsuarioId} AND BarbeiroId = {barber.BarbeiroId})", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.Agendamento WHERE UsuarioId = {user.UsuarioId} AND BarbeiroId = {barber.BarbeiroId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.PasswordResetCode WHERE UsuarioId = {user.UsuarioId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.Usuario WHERE UsuarioId = {user.UsuarioId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.Servico WHERE ServicoId = {service.ServicoId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.Barbeiro WHERE BarbeiroId = {barber.BarbeiroId}", ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM dbo.CategoriaServico WHERE CategoriaServicoId = {category.CategoriaServicoId}", ct);
+            }
+        }
+    }
+
     [Fact]
     public async Task Real_sql_server_preserves_triggers_while_api_creates_rejects_conflict_and_cancels()
     {
@@ -147,6 +290,50 @@ public sealed class SqlServerIntegrationTests
             "SELECT COUNT(*) AS [Value] FROM dbo.AgendamentoHistorico WHERE AgendamentoId = @id " +
             "AND StatusAntigo = N'Confirmado' AND StatusNovo = N'Cancelado'", new SqlParameter("@id", id)).SingleAsync(ct));
         Assert.Equal(1, await db.Agendamentos.AsNoTracking().CountAsync(a => a.UsuarioId == user.UsuarioId, ct));
+    }
+
+    private static SqlCommand CreateBookingCommand(
+        SqlConnection connection,
+        Usuario user,
+        Barbeiro barber,
+        Servico service,
+        DateTime dateTime)
+    {
+        var command = new SqlCommand("dbo.sp_CriarAgendamento", connection) { CommandType = CommandType.StoredProcedure };
+        command.Parameters.Add("@UsuarioId", SqlDbType.Int).Value = user.UsuarioId;
+        command.Parameters.Add("@BarbeiroId", SqlDbType.Int).Value = barber.BarbeiroId;
+        command.Parameters.Add("@ServicoId", SqlDbType.Int).Value = service.ServicoId;
+        command.Parameters.Add("@DataHora", SqlDbType.DateTime2).Value = dateTime;
+        command.Parameters.Add("@ValorTotal", SqlDbType.Decimal).Value = 45m;
+        command.Parameters.Add("@NomeCliente", SqlDbType.VarChar, 150).Value = user.Nome;
+        command.Parameters.Add("@TelefoneCliente", SqlDbType.VarChar, 20).Value = user.Telefone;
+        return command;
+    }
+
+    private static async Task<DateTime> ReadBrasiliaNowAsync(SqlConnection connection, CancellationToken ct)
+    {
+        const string sql = """
+            SELECT CAST(
+                SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'E. South America Standard Time'
+                AS DATETIME2
+            )
+            """;
+        using var command = new SqlCommand(sql, connection);
+        return (DateTime)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    private static async Task<int> CountTestBookingsAsync(
+        SqlConnection connection,
+        int userId,
+        int barberId,
+        CancellationToken ct)
+    {
+        using var command = new SqlCommand(
+            "SELECT COUNT(*) FROM dbo.Agendamento WHERE UsuarioId = @UsuarioId AND BarbeiroId = @BarbeiroId",
+            connection);
+        command.Parameters.Add("@UsuarioId", SqlDbType.Int).Value = userId;
+        command.Parameters.Add("@BarbeiroId", SqlDbType.Int).Value = barberId;
+        return (int)(await command.ExecuteScalarAsync(ct))!;
     }
 
     private sealed class SqlServerApiFactory(string connection) : WebApplicationFactory<Api::Program>
