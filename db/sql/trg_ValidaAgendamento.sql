@@ -13,8 +13,11 @@ BEGIN
     IF EXISTS (
         SELECT 1
         FROM inserted i
+        LEFT JOIN deleted d ON d.AgendamentoId = i.AgendamentoId
         WHERE i.Status <> 'Cancelado'
           AND i.DataHora < @AgoraBrt
+          -- Só valida a data quando ela é nova ou mudou: atualizar um atendimento passado é permitido.
+          AND (d.AgendamentoId IS NULL OR i.DataHora <> d.DataHora)
     )
     BEGIN
         RAISERROR('Não é permitido agendar em data ou horário no passado.', 16, 1);

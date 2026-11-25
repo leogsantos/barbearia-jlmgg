@@ -45,7 +45,9 @@ public sealed class SqlServerIntegrationTests
         await connection.OpenAsync(ct);
         using (var timezoneCommand = new SqlCommand("SELECT DATEPART(TZOFFSET, SYSDATETIMEOFFSET())", connection))
         {
-            Assert.Equal(0, (int)(await timezoneCommand.ExecuteScalarAsync(ct))!);
+            // Fora de UTC (ex.: LocalDB no Brasil) o cenário não reproduz o bug do Docker.
+            if ((int)(await timezoneCommand.ExecuteScalarAsync(ct))! != 0)
+                Assert.Skip("Este cenário exige SQL Server em UTC, como no Docker.");
         }
 
         var suffix = Guid.NewGuid().ToString("N");
@@ -101,6 +103,45 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal("Confirmado", savedStatus);
             var brasiliaAfterInsert = await ReadBrasiliaNowAsync(connection, ct);
             Assert.InRange((brasiliaAfterInsert - savedCreationTime).TotalSeconds, -5, 120);
+
+            // Remarcar para o passado continua proibido.
+            using (var moveToPast = new SqlCommand(
+                "UPDATE dbo.Agendamento SET DataHora = @DataHora WHERE AgendamentoId = @Id", connection))
+            {
+                moveToPast.Parameters.Add("@DataHora", SqlDbType.DateTime2).Value = pastTime;
+                moveToPast.Parameters.Add("@Id", SqlDbType.Int).Value = bookingId;
+                await Assert.ThrowsAsync<SqlException>(() => moveToPast.ExecuteNonQueryAsync(ct));
+            }
+
+            // Atendimento que já passou pode ser atualizado sem mudar a data. O trigger fica
+            // desligado só dentro da transação, então volta ligado mesmo se algo falhar.
+            using (var insertPast = new SqlCommand("""
+                SET XACT_ABORT ON;
+                BEGIN TRANSACTION;
+                DISABLE TRIGGER dbo.trg_ValidaAgendamento ON dbo.Agendamento;
+                INSERT INTO dbo.Agendamento (UsuarioId, BarbeiroId, ServicoId, DataHora, Status, ValorTotal,
+                    NomeCliente, TelefoneCliente, DataCriacao)
+                VALUES (@UsuarioId, @BarbeiroId, @ServicoId, DATEADD(DAY, -2, @Agora), 'Confirmado', 45,
+                    @Nome, @Telefone, @Agora);
+                DECLARE @PastId INT = CAST(SCOPE_IDENTITY() AS INT);
+                ENABLE TRIGGER dbo.trg_ValidaAgendamento ON dbo.Agendamento;
+                COMMIT;
+                SELECT @PastId;
+                """, connection))
+            {
+                insertPast.Parameters.Add("@UsuarioId", SqlDbType.Int).Value = user.UsuarioId;
+                insertPast.Parameters.Add("@BarbeiroId", SqlDbType.Int).Value = barber.BarbeiroId;
+                insertPast.Parameters.Add("@ServicoId", SqlDbType.Int).Value = service.ServicoId;
+                insertPast.Parameters.Add("@Agora", SqlDbType.DateTime2).Value = await ReadBrasiliaNowAsync(connection, ct);
+                insertPast.Parameters.Add("@Nome", SqlDbType.NVarChar, 100).Value = user.Nome;
+                insertPast.Parameters.Add("@Telefone", SqlDbType.NVarChar, 20).Value = user.Telefone;
+                var pastId = (int)(await insertPast.ExecuteScalarAsync(ct))!;
+
+                using var conclude = new SqlCommand(
+                    "UPDATE dbo.Agendamento SET Status = 'Concluido' WHERE AgendamentoId = @Id", connection);
+                conclude.Parameters.Add("@Id", SqlDbType.Int).Value = pastId;
+                Assert.Equal(1, await conclude.ExecuteNonQueryAsync(ct));
+            }
         }
         finally
         {
