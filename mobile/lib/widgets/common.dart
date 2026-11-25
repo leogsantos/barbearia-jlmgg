@@ -104,6 +104,7 @@ class CampoTexto extends StatelessWidget {
   final String? erro;
   final ValueChanged<String>? onChanged;
   final String? dica;
+  final bool habilitado;
   const CampoTexto({
     super.key,
     required this.rotulo,
@@ -113,6 +114,7 @@ class CampoTexto extends StatelessWidget {
     this.erro,
     this.onChanged,
     this.dica,
+    this.habilitado = true,
   });
 
   @override
@@ -143,6 +145,7 @@ class _CampoTextoEstadoState extends State<_CampoTextoEstado> {
         const SizedBox(height: 8),
         TextField(
           controller: c.controller,
+          enabled: c.habilitado,
           keyboardType: c.teclado,
           obscureText: c.senha && _oculta,
           onChanged: c.onChanged,
