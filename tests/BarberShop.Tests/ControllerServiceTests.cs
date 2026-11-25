@@ -9,6 +9,21 @@ namespace BarberShop.Tests;
 
 public sealed class ControllerServiceTests
 {
+    [Fact]
+    public async Task Excluir_usuario_sem_agendamentos_desativa_sem_exigir_permissao_delete()
+    {
+        await using var factory = new WebFactory();
+        await factory.InitializeDatabaseAsync();
+
+        await factory.WithDatabaseAsync(async db =>
+        {
+            await new AdministracaoService(db, factory.Clock).ExcluirUsuarioAsync(TestData.ClientId);
+            var usuario = await db.Usuarios.AsNoTracking().SingleAsync(u => u.UsuarioId == TestData.ClientId);
+            Assert.False(usuario.Ativo);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

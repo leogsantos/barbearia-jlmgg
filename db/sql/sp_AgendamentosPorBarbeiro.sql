@@ -1,4 +1,4 @@
-CREATE PROCEDURE sp_AgendamentosPorBarbeiro
+CREATE OR ALTER PROCEDURE dbo.sp_AgendamentosPorBarbeiro
     @BarbeiroId INT,
     @Data DATE
 AS
@@ -17,7 +17,7 @@ BEGIN
         TelefoneCliente,
         Observacoes,
         DataCriacao
-    FROM Agendamento
+    FROM dbo.Agendamento
     WHERE BarbeiroId = @BarbeiroId
       AND CAST(DataHora AS DATE) = @Data;
 END

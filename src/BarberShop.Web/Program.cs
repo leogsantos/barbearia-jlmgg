@@ -46,20 +46,19 @@ builder.Services
         };
     });
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("RestrictedConnection")
-        ?? builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseSqlServer(RestrictedDatabaseConnection.GetRequired(services.GetRequiredService<IConfiguration>())));
 
 builder.WebHost.UseStaticWebAssets();
 
 var app = builder.Build();
+var restrictedConnection = RestrictedDatabaseConnection.GetRequired(app.Configuration);
 
 // Aponta o logger para a pasta logs/ dentro da raiz do projeto
 AppLogger.Init(app.Environment.ContentRootPath);
 
 AppLogger.Info($"Ambiente: {app.Environment.EnvironmentName}");
-var cs = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("RestrictedConnection")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection"));
+var cs = new SqlConnectionStringBuilder(restrictedConnection);
 AppLogger.Info($"Banco de dados: {cs.DataSource} / {cs.InitialCatalog}");
 
 if (!app.Environment.IsDevelopment())

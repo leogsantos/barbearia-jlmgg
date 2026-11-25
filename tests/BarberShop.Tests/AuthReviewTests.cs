@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.RegularExpressions;
 using BarberShop.Authentication;
 using BarberShop.Data;
@@ -141,7 +141,7 @@ public sealed class AuthReviewTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task User_deletion_preserves_history_and_still_deletes_accounts_without_history(bool hasHistory)
+    public async Task User_deletion_deactivates_account_and_preserves_history(bool hasHistory)
     {
         await using var factory = new WebFactory();
         await factory.InitializeDatabaseAsync();
@@ -162,8 +162,10 @@ public sealed class AuthReviewTests
         using var response = await browser.PostAsync($"/Usuarios/Delete/{TestData.ClientId}",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
 
-        Assert.Equal(hasHistory ? HttpStatusCode.Conflict : HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(hasHistory, await factory.WithDatabaseAsync(db => db.Usuarios.AnyAsync(u => u.UsuarioId == TestData.ClientId)));
+        // Com ou sem histórico, a conta é desativada e nada é apagado.
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.False(await factory.WithDatabaseAsync(db =>
+            db.Usuarios.Where(u => u.UsuarioId == TestData.ClientId).Select(u => u.Ativo).SingleAsync()));
         Assert.Equal(hasHistory ? 1 : 0, await factory.WithDatabaseAsync(db => db.Agendamentos.CountAsync()));
     }
 

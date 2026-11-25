@@ -26,13 +26,18 @@ Defina as configurações antes de iniciar os processos:
 | `Jwt__Key` | Chave aleatória com pelo menos 32 bytes, fora do Git |
 | `Jwt__Issuer`, `Jwt__Audience`, `Jwt__ExpirationMinutes` | Emissor, público e validade do token; padrões no appsettings da API |
 | `AdminSettings__Email`, `AdminSettings__Password` | Conta Admin criada pelo seed; a senha precisa ser configurada |
+| `BARBER_APP_PASSWORD` | Senha externa do login SQL `barber_app_user`; usada pelo provisionamento Compose |
 | `Smtp__Host`, `Smtp__Porta`, `Smtp__Remetente`, `Smtp__HabilitarSsl` | Transporte de e-mail; Mailpit local usa `localhost:1025`, sem TLS |
 
-Se `RestrictedConnection` estiver ausente, os processos usam `DefaultConnection`. Dentro do devcontainer, os nomes de serviço são `db` para SQL Server e `mail` para SMTP.
+`RestrictedConnection` é obrigatória e deve usar `barber_app_user`; a API e a Web não fazem fallback para `DefaultConnection`. A API usa `DefaultConnection` apenas para migrations e seed em Development. A Web não recebe a conexão administrativa. Dentro do devcontainer, os nomes de serviço são `db` para SQL Server e `mail` para SMTP.
 
 `dotnet run` não carrega `.env` automaticamente. Exporte as variáveis no terminal ou use user-secrets; o exemplo de importação está em `.env.example`. Os dois processos precisam receber suas configurações. A seção usada pelo JWT é `Jwt`, como em `Jwt__Key`.
 
-Em Development, a API executa `DbInitializer` com a conexão de administração quando `Database__ApplyMigrations` está habilitado, cujo padrão é `true`. Ele aplica migrations, insere categorias e barbeiros ausentes, ajusta o catálogo e cria o Admin ausente. Não redefine a senha de uma conta Admin existente. Use um banco de desenvolvimento escolhido pelo grupo: a inicialização modifica schema e dados.
+Em Development, a API executa `DbInitializer` com `DefaultConnection` quando `Database__ApplyMigrations` está habilitado, cujo padrão é `true`. A conta precisa de permissões administrativas para aplicar migrations e seed. O processo de API usa `RestrictedConnection` para as requisições. O seed insere categorias e barbeiros ausentes, ajusta o catálogo e cria o Admin ausente; não redefine a senha de uma conta Admin existente. Use um banco de desenvolvimento escolhido pelo grupo: a inicialização modifica schema e dados.
+
+O Compose provisiona o login SQL a partir de `BARBER_APP_PASSWORD`, sem senha embutida no script ou na migration. Configure essa variável no `.env` e execute `docker compose --profile provision up -d db-provision` antes de iniciar `dotnet run` no devcontainer; no perfil `deploy`, o serviço de provisionamento é pré-requisito da API. A migration `ProvisionarBarberAppRole`, executada pela conexão administrativa, mapeia o login no banco, associa-o à role `barber_app_role` e concede apenas `SELECT`, `INSERT` e `UPDATE` nas tabelas operacionais, `SELECT` no histórico e `EXECUTE` nas procedures de agendamento. Exclusões administrativas de usuário, barbeiro e serviço são desativação lógica para não exigir `DELETE`.
+
+O teste ponta a ponta `RestrictedSqlServerIntegrationTests` foi executado com sucesso em SQL Server local nos bancos `BarberShopPr34Tests` e `BarbeariaJLMGG`; confira o [registro e os passos de validação](../tests/BarberShop.Tests/README.md). Essa validação cobre o login restrito e os fluxos do teste, não uma implantação em produção.
 
 ```powershell
 dotnet restore barbearia-jlmgg.slnx
@@ -72,8 +77,6 @@ O [guia dos testes](../tests/BarberShop.Tests/README.md) explica a execução co
 
 O [guia do contrato](api.md) aponta para o Swagger como referência das rotas, DTOs e respostas, conforme a decisão da issue #6. A tela de recuperação solicita o e-mail real e envia o código junto com a nova senha; só mostra sucesso após a confirmação do servidor. A etapa intermediária confere o formato de seis dígitos, e o Core valida o valor, a validade e o uso único ao salvar. “Alterar e-mail” encerra o pedido da tela, limpa código/senhas e volta ao primeiro passo; o endereço corrigido só passa a valer após um novo envio.
 
-O SQL preserva as decisões dos colegas: a procedure cria `Pendente`, o serviço cria `Confirmado`, e a trigger compara datas com `GETDATE()` e considera reservas canceladas no conflito exato. As issues #37 e #38 acompanham o reaproveitamento de horário e o status inicial; a criação do usuário restrito está na #40. O review aprovado do PR #34 registra também a divergência de fuso. Esta entrega não modifica procedures, triggers ou scripts de segurança do banco.
-
-A migration de integração regenera o snapshot com os dois modelos e concede acesso a `PasswordResetCode` ao usuário `barber_app_user`, se ele já existir. A migration original de recuperação continua no histórico para não quebrar bancos que já a aplicaram. Se o usuário restrito for criado depois, seu responsável precisa conceder `SELECT`, `INSERT` e `UPDATE` nessa tabela.
+O banco conserva as migrations anteriores de recuperação por compatibilidade. A migration `ProvisionarBarberAppRole` configura a role de runtime. A migration `CriarProcedureAgendamentosPorBarbeiro` cria `sp_AgendamentosPorBarbeiro`, e seu `Down` a remove; `sp_CriarAgendamento` mantém sua definição na migration de fuso. A API e a Web não chamam diretamente `sp_AgendamentosPorBarbeiro`; ela é mantida como objeto SQL do banco e coberta pelo teste de integração restrito. O login de servidor é criado separadamente pelo script do Compose.
 
 Os textos acadêmicos de Guilherme estão separados em [etapa 4](textos/etapa-4.md) e [etapa 6](textos/etapa-6.md). Este guia descreve a implementação e não declara todas as issues ou a revisão do PR concluídas.

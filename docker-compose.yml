@@ -16,6 +16,21 @@ services:
       retries: 10
       start_period: 30s
 
+  db-provision:
+    profiles: ["provision", "deploy"]
+    image: mcr.microsoft.com/mssql/server:${MSSQL_IMAGE_TAG:?copie .env.example para .env}
+    entrypoint: ["/bin/bash", "/scripts/provision_barber_app_user.sh"]
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?copie .env.example para .env}
+      BARBER_APP_PASSWORD: ${BARBER_APP_PASSWORD:?defina BARBER_APP_PASSWORD no .env (veja .env.example)}
+      DB_NAME: ${DB_NAME:-BarbeariaJLMGG}
+      SQLSERVER_HOST: db
+    volumes:
+      - ./db/sql:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
   mail:
     image: axllent/mailpit
     ports:
@@ -30,6 +45,7 @@ services:
       - pub-cache:/home/vscode/.pub-cache
     working_dir: /workspace
     environment:
+      ConnectionStrings__RestrictedConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=barber_app_user;Password=${BARBER_APP_PASSWORD:?defina BARBER_APP_PASSWORD no .env (veja .env.example)};TrustServerCertificate=True;"
       ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
     depends_on:
       db:
@@ -47,6 +63,7 @@ services:
       # Development: é nesse modo que a Api cria as tabelas sozinha ao subir
       # (e abre o Swagger). Fora dele, o banco ficaria vazio.
       ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__RestrictedConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=barber_app_user;Password=${BARBER_APP_PASSWORD:?defina BARBER_APP_PASSWORD no .env (veja .env.example)};TrustServerCertificate=True;"
       ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
       # Opcionais aqui: só o profile deploy precisa deles. Vazios, a Api para no start com mensagem clara.
       Jwt__Key: ${Jwt__Key:-}
@@ -55,8 +72,8 @@ services:
     ports:
       - "5174:5174"
     depends_on:
-      db:
-        condition: service_healthy
+      db-provision:
+        condition: service_completed_successfully
 
   web:
     profiles: ["deploy"]
@@ -65,12 +82,10 @@ services:
       dockerfile: src/BarberShop.Web/Dockerfile
     environment:
       Smtp__Host: mail
-      ConnectionStrings__DefaultConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
+      ConnectionStrings__RestrictedConnection: "Server=db;Database=${DB_NAME:-BarbeariaJLMGG};User Id=barber_app_user;Password=${BARBER_APP_PASSWORD:?defina BARBER_APP_PASSWORD no .env (veja .env.example)};TrustServerCertificate=True;"
     ports:
       - "5173:5173"
     depends_on:
-      db:
-        condition: service_healthy
       api:
         condition: service_started
 

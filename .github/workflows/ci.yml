@@ -43,6 +43,10 @@ jobs:
       MSSQL_SA_PASSWORD: "Ci#Barbearia1-${{ github.run_id }}"
       # O teste só aceita bancos com prefixo BarberShopPr34Tests.
       BARBERSHOP_TEST_SQLSERVER: "Server=localhost,1433;Database=BarberShopPr34Tests_CI;User Id=sa;Password=Ci#Barbearia1-${{ github.run_id }};TrustServerCertificate=True;"
+      BARBERSHOP_TEST_SQLSERVER_ADMIN: "Server=localhost,1433;Database=BarberShopPr34Tests_CI;User Id=sa;Password=Ci#Barbearia1-${{ github.run_id }};TrustServerCertificate=True;"
+      # Login de menor privilégio usado por RestrictedSqlServerIntegrationTests.
+      BARBER_APP_PASSWORD: "CiApp#Barbearia1-${{ github.run_id }}"
+      BARBERSHOP_TEST_SQLSERVER_RESTRICTED: "Server=localhost,1433;Database=BarberShopPr34Tests_CI;User Id=barber_app_user;Password=CiApp#Barbearia1-${{ github.run_id }};TrustServerCertificate=True;"
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -66,6 +70,16 @@ jobs:
           dotnet tool restore
           dotnet ef database update --project src/BarberShop.Core --startup-project src/BarberShop.Api \
             --connection "$BARBERSHOP_TEST_SQLSERVER"
+
+      # Mesmo script do db-provision do compose; roda depois das migrations para
+      # ligar o login à role criada por ProvisionarBarberAppRole.
+      - name: Criar o login barber_app_user
+        run: >
+          docker run --rm --network host -v "$PWD/db/sql:/scripts:ro"
+          -e MSSQL_SA_PASSWORD -e BARBER_APP_PASSWORD
+          -e DB_NAME=BarberShopPr34Tests_CI -e SQLSERVER_HOST=localhost
+          --entrypoint /bin/bash mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+          /scripts/provision_barber_app_user.sh
 
       # Precisa rodar na raiz da solution: o runner Microsoft.Testing.Platform vem do
       # global.json. Rodar só `dotnet test` dentro de tests/ termina com código 5

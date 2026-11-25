@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
 
 namespace BarberShop.Tests;
 
@@ -21,6 +22,23 @@ public sealed class InfrastructureTests
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Contains("20261022051322_RecuperacaoSenha", db.Database.GetMigrations());
         Assert.Equal(System.Data.ConnectionState.Closed, db.Database.GetDbConnection().State);
+    }
+
+    [Fact]
+    public void Restricted_connection_is_required_and_never_falls_back_to_admin_connection()
+    {
+        var missing = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=Tests;User Id=sa;Password=admin;"
+        }).Build();
+
+        Assert.Throws<InvalidOperationException>(() => RestrictedDatabaseConnection.GetRequired(missing));
+
+        var restricted = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:RestrictedConnection"] = "Server=localhost;Database=Tests;User Id=barber_app_user;Password=test;"
+        }).Build();
+        Assert.Contains("User Id=barber_app_user", RestrictedDatabaseConnection.GetRequired(restricted));
     }
 
     [Fact]

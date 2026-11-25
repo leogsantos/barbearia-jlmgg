@@ -36,6 +36,7 @@ public sealed class ApiFactory : WebApplicationFactory<Api::Program>
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["ConnectionStrings:RestrictedConnection"] = "Server=localhost;Database=BarberShopTests;User Id=barber_app_user;Password=only-a-test-placeholder;",
                 ["Jwt:Key"] = JwtKey,
                 ["Jwt:Issuer"] = JwtIssuer,
                 ["Jwt:Audience"] = JwtAudience,
