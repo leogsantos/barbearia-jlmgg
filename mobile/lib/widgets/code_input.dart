@@ -6,7 +6,8 @@ import '../theme.dart';
 class CodigoInput extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final int tamanho;
-  const CodigoInput({super.key, required this.onChanged, this.tamanho = 6});
+  final bool habilitado;
+  const CodigoInput({super.key, required this.onChanged, this.tamanho = 6, this.habilitado = true});
 
   @override
   State<CodigoInput> createState() => _CodigoInputState();
@@ -63,6 +64,7 @@ class _CodigoInputState extends State<CodigoInput> {
         Positioned.fill(
           child: TextField(
             controller: _controller,
+            enabled: widget.habilitado,
             focusNode: _foco,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.tamanho)],
