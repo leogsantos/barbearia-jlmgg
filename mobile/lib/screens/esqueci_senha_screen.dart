@@ -132,7 +132,10 @@ class _EsqueciSenhaScreenState extends State<EsqueciSenhaScreen> {
 
   void _continuar() {
     if (_enviando || _codigo.length != 6) return;
-    setState(() => _passo = 2);
+    setState(() {
+      _erro = null;
+      _passo = 2;
+    });
   }
 
   void _voltar() {

@@ -200,6 +200,7 @@ void main() {
     await _informarCodigo(tester, '492837');
     await _tocar(tester, find.text('Continuar'));
     expect(find.text('NOVA SENHA'), findsOneWidget);
+    expect(find.text('Código inválido ou expirado. Solicite um novo código.'), findsNothing);
     expect(repo.redefinicoes.length, 1);
   });
 
