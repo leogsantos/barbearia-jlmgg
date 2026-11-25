@@ -86,6 +86,9 @@ namespace BarberShop.Migrations
                     DROP ROLE [barber_app_role];
                 END;
                 """);
+
+            // A procedure nasce no Up desta migration.
+            migrationBuilder.Sql("DROP PROCEDURE IF EXISTS dbo.sp_AgendamentosPorBarbeiro;");
         }
     }
 }

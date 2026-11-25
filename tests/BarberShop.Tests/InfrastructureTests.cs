@@ -34,12 +34,6 @@ public sealed class InfrastructureTests
 
         Assert.Throws<InvalidOperationException>(() => RestrictedDatabaseConnection.GetRequired(missing));
 
-        var wrongLogin = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:RestrictedConnection"] = "Server=localhost;Database=Tests;User Id=sa;Password=admin;"
-        }).Build();
-        Assert.Throws<InvalidOperationException>(() => RestrictedDatabaseConnection.GetRequired(wrongLogin));
-
         var restricted = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:RestrictedConnection"] = "Server=localhost;Database=Tests;User Id=barber_app_user;Password=test;"

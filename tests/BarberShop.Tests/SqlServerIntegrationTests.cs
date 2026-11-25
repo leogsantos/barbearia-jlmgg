@@ -347,6 +347,7 @@ public sealed class SqlServerIntegrationTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = connection,
+                ["ConnectionStrings:RestrictedConnection"] = connection,
                 ["Database:ApplyMigrations"] = "false", ["Jwt:Key"] = ApiFactory.JwtKey,
                 ["Jwt:Issuer"] = ApiFactory.JwtIssuer, ["Jwt:Audience"] = ApiFactory.JwtAudience,
                 ["Jwt:ExpirationMinutes"] = "60"

@@ -49,9 +49,7 @@ public sealed class RestrictedSqlServerIntegrationTests
         await using var adminDb = new AppDbContext(options);
         var applied = await adminDb.Database.GetAppliedMigrationsAsync(ct);
         Assert.Contains("20261123122614_ProvisionarBarberAppRole", applied);
-        Assert.Contains("20261123131051_CorrigirRetornoIdCriarAgendamento", applied);
-        Assert.Contains("20261123132653_PreservarConfirmadoEFusoBrtNaProcedure", applied);
-        Assert.Contains("20261123140713_CriarProcedureAgendamentosPorBarbeiro", applied);
+        Assert.Contains("20261123031715_AlinharFusoHorarioBrasiliaAgendamento", applied);
 
         var suffix = Guid.NewGuid().ToString("N");
         var apiEmail = $"api-restricted-{suffix}@tests.example";

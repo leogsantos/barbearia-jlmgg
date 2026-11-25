@@ -114,33 +114,22 @@ public sealed class AdministracaoService(AppDbContext context, TimeProvider time
     {
         try
         {
-            // O relacionamento legado usa Cascade: a consulta e a exclusão precisam
-            // compartilhar a transação para não apagar uma reserva criada em paralelo.
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            // O login da aplicação não tem DELETE: "excluir" desativa e preserva o histórico.
             var usuario = await context.Usuarios.FindAsync([id], ct)
                 ?? throw new RegraNegocioException(404, "Usuário não encontrado.");
-            if (await context.Agendamentos.AnyAsync(a => a.UsuarioId == id, ct))
-                throw new RegraNegocioException(409, "Este usuário possui agendamentos. Desative-o na edição para preservar o histórico.");
             usuario.Ativo = false;
             await context.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
         }
         catch (RegraNegocioException)
         {
             throw;
         }
-        catch (DbUpdateException ex)
-        {
-            AppLogger.Warning("Exclusão administrativa impedida por vínculos do usuário.");
-            AppLogger.Error("Não foi possível excluir o usuário vinculado.", ex);
-            throw new RegraNegocioException(409, "Este usuário possui registros vinculados. Desative-o para preservar o histórico.");
-        }
         catch (Exception ex)
         {
-            AppLogger.Error("Falha ao excluir usuário na administração.", ex);
+            AppLogger.Error("Falha ao desativar usuário na administração.", ex);
             throw;
         }
-        finally { AppLogger.Debug("Exclusão administrativa de usuário finalizada."); }
+        finally { AppLogger.Debug("Desativação administrativa de usuário finalizada."); }
     }
 
     private async Task InvalidarRecuperacaoAsync(int usuarioId, CancellationToken ct)

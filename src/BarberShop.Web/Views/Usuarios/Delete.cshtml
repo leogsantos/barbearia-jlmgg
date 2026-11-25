@@ -1,12 +1,12 @@
 ﻿@model BarberShop.Models.Usuario
 
 @{
-    ViewData["Title"] = "Delete";
+    ViewData["Title"] = "Desativar";
 }
 
-<h1>Delete</h1>
+<h1>Desativar</h1>
 
-<h3>Are you sure you want to delete this?</h3>
+<h3>Desativar este usuário? Ele não consegue mais entrar, e o histórico de agendamentos é preservado.</h3>
 <div>
     <h4>Usuario</h4>
     <hr />
@@ -57,7 +57,7 @@
     
     <form asp-action="Delete">
         <input type="hidden" asp-for="UsuarioId" />
-        <input type="submit" value="Delete" class="btn btn-danger" /> |
+        <input type="submit" value="Desativar" class="btn btn-danger" /> |
         <a asp-action="Index">Back to List</a>
     </form>
 </div>
