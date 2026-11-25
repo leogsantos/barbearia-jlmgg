@@ -27,6 +27,10 @@ if (-not $passwordLine -or $passwordLine -match '^\s*BARBER_APP_PASSWORD\s*=\s*(
     Write-Host "Senha local BARBER_APP_PASSWORD criada em deploy/.env."
 }
 
+# Imagem velha roda migrations velhas; sem login/rede, segue com as locais.
+docker compose pull
+if ($LASTEXITCODE -ne 0) { Write-Warning "Nao deu para baixar as imagens novas (docker login ghcr.io?). Usando as locais." }
+
 docker compose up -d
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
