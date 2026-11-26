@@ -37,6 +37,12 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _mostrarSucesso(String mensagem) => setState(() {
+        _sucesso = mensagem;
+        _erroApi = null;
+        _erroSenha = null;
+      });
+
   Future<void> _entrar() async {
     setState(() {
       _erroSenha = _senha.text.isEmpty ? 'Confira sua senha' : null;
@@ -97,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: BotaoTexto('Esqueci minha senha', onPressed: () async {
                 final msg = await Navigator.of(context)
                     .push<String>(MaterialPageRoute(builder: (_) => const EsqueciSenhaScreen()));
-                if (msg != null && mounted) setState(() => _sucesso = msg);
+                if (msg != null && mounted) _mostrarSucesso(msg);
               }),
             ),
             const SizedBox(height: 12),
@@ -106,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
             BotaoContorno('Criar conta', onPressed: () async {
               final criada = await Navigator.of(context)
                   .push<bool>(MaterialPageRoute(builder: (_) => const CadastroScreen()));
-              if (criada == true && mounted) setState(() => _sucesso = 'Conta criada. Entre para continuar.');
+              if (criada == true && mounted) _mostrarSucesso('Conta criada. Entre para continuar.');
             }),
           ]),
         ),

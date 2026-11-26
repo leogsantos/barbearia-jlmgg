@@ -41,6 +41,31 @@ void main() {
     expect(find.text('A consultar'), findsOneWidget);
   });
 
+  testWidgets('voltar do cadastro com sucesso limpa o erro do login', (tester) async {
+    (app.repo as MockRepository).esperar = (_) => Duration.zero;
+    await tester.binding.setSurfaceSize(const Size(390, 1100));
+    await tester.pumpWidget(const BarbershopApp());
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
+    await tester.pump();
+    expect(find.text('Informe seu e-mail.'), findsOneWidget);
+
+    await tester.tap(find.text('Criar conta'));
+    await tester.pumpAndSettle();
+    final dados = ['Ana Souza', 'ana@email.com', '11900000000', 'senha1234', 'senha1234'];
+    for (final (i, valor) in dados.indexed) {
+      await tester.enterText(find.byType(TextField).at(i), valor);
+    }
+    await tester.tap(find.widgetWithText(FilledButton, 'Criar conta'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Conta criada. Entre para continuar.'), findsOneWidget);
+    expect(find.text('Informe seu e-mail.'), findsNothing);
+    expect(find.text('Confira sua senha'), findsNothing);
+  });
+
   testWidgets('agendar: serviço, barbeiro, data, horário e confirmação', (tester) async {
     (app.repo as MockRepository).esperar = (_) => Duration.zero;
     await tester.binding.setSurfaceSize(const Size(390, 1100));
